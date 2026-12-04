@@ -6,13 +6,16 @@ export function registerPaymentSubscribers(deps: {
   showToast: (msg: string) => void
 }) {
   eventBus.on('payment:refunded', async (data: PaymentRefundedEvent) => {
+    const idempotencyKey = `refund:${data.saleId}:${data.timestamp}`
     const refundBody = {
       saleId: data.saleId,
       refund: { ...data, amount: data.amount, reason: data.reason, employeeName: data.employeeName },
     }
     try {
       const res = await fetch('/api/sales/refund', {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(refundBody),
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'x-idempotency-key': idempotencyKey },
+        body: JSON.stringify(refundBody),
       })
       if (!res.ok) {
         const errData = await res.json() as { error?: string }
@@ -26,7 +29,7 @@ export function registerPaymentSubscribers(deps: {
         }
       }
     } catch {
-      enqueueMutation({ key: '/api/sales/refund', method: 'PUT', payload: refundBody, idempotencyKey: `refund:${data.saleId}:${data.amount}` })
+      enqueueMutation({ key: '/api/sales/refund', method: 'PUT', payload: refundBody, idempotencyKey })
       deps.showToast('Sin conexión — la devolución se guardará cuando vuelva la red')
     }
   })

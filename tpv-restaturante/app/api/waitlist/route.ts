@@ -1,9 +1,8 @@
 import { NextRequest } from 'next/server';
 import { and, eq, sql, SQL } from 'drizzle-orm';
 import { getDb } from '../../../lib/drizzle';
-import { getTenantId } from '../../../lib/tenant';
 import { waitlist, settings } from '../../../db/schema';
-import { apiOk, apiError, apiBadRequest, apiNotFound, apiUnauthorized, apiServerError } from '../../../lib/infrastructure/response';
+import { apiOk, apiError, apiBadRequest } from '../../../lib/infrastructure/response';
 import { requireRole } from '../../../lib/rbac';
 import { WaitlistBody } from '@/lib/schemas/api-schemas';
 
@@ -77,9 +76,10 @@ async function sendNotifications(entry: { name?: string; phone?: string }, s: Re
 export async function GET(req: NextRequest) {
   const auth = await requireRole(['admin', 'camarero'])(req);
   if (!auth.authorized) return apiError(new Error(auth.error), auth.status);
+  const tenantId = auth.employee?.tenantId;
+  if (!tenantId) return apiError(new Error('Sesión no válida'), 401);
   try {
     const db = getDb();
-    const tenantId = getTenantId(req);
     const rows = await db.select().from(waitlist)
       .where(eq(waitlist.tenantId, tenantId))
       .orderBy(waitlist.position, waitlist.createdAt);
@@ -96,9 +96,10 @@ export async function GET(req: NextRequest) {
 export async function POST(req: NextRequest) {
   const auth = await requireRole(['admin', 'camarero'])(req);
   if (!auth.authorized) return apiError(new Error(auth.error), auth.status);
+  const tenantId = auth.employee?.tenantId;
+  if (!tenantId) return apiError(new Error('Sesión no válida'), 401);
   try {
     const db = getDb();
-    const tenantId = getTenantId(req);
     const parsed = WaitlistBody.safeParse(await req.json());
     if (!parsed.success) return apiBadRequest(parsed.error.message);
     const body = parsed.data;

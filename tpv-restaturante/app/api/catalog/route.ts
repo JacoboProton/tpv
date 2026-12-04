@@ -327,7 +327,7 @@ export async function PUT(req: NextRequest) {
               tenantId, productId: p.id, location: loc,
               stock: entry.stock ?? 0, lowStock: entry.lowStock ?? 5,
             }).onConflictDoUpdate({
-              target: [productStock.productId, productStock.location],
+              target: [productStock.tenantId, productStock.location, productStock.productId],
               set: {
                 tenantId: sql`EXCLUDED.tenant_id`,
                 stock: sql`EXCLUDED.stock`, lowStock: sql`EXCLUDED.low_stock`,

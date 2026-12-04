@@ -33,7 +33,7 @@ export async function POST(req: NextRequest) {
         await db.insert(productStock).values({
           productId: p.id, tenantId, location: 'Cocina', stock, lowStock,
         }).onConflictDoUpdate({
-          target: [productStock.productId, productStock.location],
+          target: [productStock.tenantId, productStock.location, productStock.productId],
           set: { stock: sql`EXCLUDED.stock`, lowStock: sql`EXCLUDED.low_stock` },
         });
         await db.delete(productStock)

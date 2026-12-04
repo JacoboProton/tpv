@@ -9,7 +9,7 @@ export interface SalesQueueDeps {
    * Persiste la venta en la cola de mutaciones durable (localStorage) para
    * que el sync la reenvíe cuando vuelva la red. Evita perder la venta.
    */
-  persistSale: (sale: Sale) => void
+  persistSale: (sale: Sale) => boolean
 }
 
 export async function processSalesQueue(
@@ -48,14 +48,22 @@ export async function processSalesQueue(
           queue.shift()
         } else {
           // No descartamos: lo guardamos en la cola durable para retry sinc.
-          deps.persistSale(sale)
-          deps.showToast(`Venta guardada sin conexión. Se sincronizará cuando vuelva la red.`)
-          queue.shift()
+          if (deps.persistSale(sale)) {
+            deps.showToast(`Venta guardada sin conexión. Se sincronizará cuando vuelva la red.`)
+            queue.shift()
+          } else {
+            deps.showToast(`No se pudo guardar la venta en el dispositivo. Mantener abierto e intentar de nuevo.`)
+            break
+          }
         }
       } catch (e2) {
-        deps.persistSale(sale)
-        deps.showToast(`Venta guardada sin conexión. Se sincronizará cuando vuelva la red.`)
-        queue.shift()
+        if (deps.persistSale(sale)) {
+          deps.showToast(`Venta guardada sin conexión. Se sincronizará cuando vuelva la red.`)
+          queue.shift()
+        } else {
+          deps.showToast(`No se pudo guardar la venta en el dispositivo. Mantener abierto e intentar de nuevo.`)
+          break
+        }
       }
     }
   }

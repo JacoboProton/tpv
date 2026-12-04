@@ -7,24 +7,19 @@ interface BackupData {
   data: Record<string, unknown>;
 }
 
-// Construye una consulta "SELECT * FROM <table>" con filtro por tenant cuando la
-// tabla tiene columna tenant_id. El tenantId se pasa como parámetro ligado para
-// evitar inyección y el WHERE se antepone al ORDER BY.
-function tq(tenantId: string, table: string, orderBy = ''): string {
-  const where = `tenant_id = ${sql.param(tenantId)}`;
-  return `SELECT * FROM ${table} WHERE ${where}${orderBy ? ` ORDER BY ${orderBy}` : ''}`;
-}
-
-// Tablas sin columna tenant_id: su alcance coincide con los datos del tenant
-// cuyo backup se genera (singletons/globales, o ligadas por FK a una tabla
-// madre con tenant_id). Se incluyen sin filtro; es una limitación conocida en
-// despliegue multi-tenant (ver docs/GAP_LIST.md).
-function tqPlain(table: string, orderBy = ''): string {
-  return `SELECT * FROM ${table}${orderBy ? ` ORDER BY ${orderBy}` : ''}`;
+function tq(tenantId: string, table: string, orderBy = '') {
+  const tableName = sql.raw(table);
+  if (orderBy) {
+    return sql`SELECT * FROM ${tableName} WHERE tenant_id = ${tenantId} ORDER BY ${sql.raw(orderBy)}`;
+  }
+  return sql`SELECT * FROM ${tableName} WHERE tenant_id = ${tenantId}`;
 }
 
 export async function backupAll(tenantId: string): Promise<BackupData> {
   const db = getDb();
+  const fiskalyConfigQuery = tenantId === 'default'
+    ? sql`SELECT * FROM fiskaly_config`
+    : sql`SELECT * FROM fiskaly_config WHERE false`;
 
   const [
     categories, products, tables, orders, sales, employees, accessLogs,
@@ -74,20 +69,20 @@ export async function backupAll(tenantId: string): Promise<BackupData> {
     db.execute(sql`${tq(tenantId, 'meal_menu_schedules', 'id')}`),
     db.execute(sql`${tq(tenantId, 'waitlist', 'position')}`),
     db.execute(sql`${tq(tenantId, 'clockin_logs', 'id')}`),
-    db.execute(sql`${tqPlain('clockin_corrections', 'id')}`),
+    db.execute(sql`${tq(tenantId, 'clockin_corrections', 'id')}`),
     db.execute(sql`${tq(tenantId, 'time_off_requests', 'created_at')}`),
     db.execute(sql`${tq(tenantId, 'employee_shifts', 'date')}`),
-    db.execute(sql`${tqPlain('shift_objectives', 'id')}`),
+    db.execute(sql`${tq(tenantId, 'shift_objectives', 'id')}`),
     db.execute(sql`${tq(tenantId, 'suppliers', 'name')}`),
     db.execute(sql`${tq(tenantId, 'supplier_catalog', 'supplier_id, product_id')}`),
     db.execute(sql`${tq(tenantId, 'purchase_orders', 'created_at DESC')}`),
     db.execute(sql`${tq(tenantId, 'purchase_order_lines', 'id')}`),
-    db.execute(sql`${tqPlain('auto_order_settings')}`),
-    db.execute(sql`${tqPlain('supplier_price_history', 'created_at DESC')}`),
+    db.execute(sql`${tq(tenantId, 'auto_order_settings')}`),
+    db.execute(sql`${tq(tenantId, 'supplier_price_history', 'created_at DESC')}`),
     db.execute(sql`${tq(tenantId, 'buffet_config')}`),
     db.execute(sql`${tq(tenantId, 'buffet_sessions', 'started_at DESC')}`),
-    db.execute(sql`${tqPlain('buffet_rounds', 'round_number')}`),
-    db.execute(sql`${tqPlain('buffet_waste', 'created_at')}`),
+    db.execute(sql`${tq(tenantId, 'buffet_rounds', 'round_number')}`),
+    db.execute(sql`${tq(tenantId, 'buffet_waste', 'created_at')}`),
     db.execute(sql`${tq(tenantId, 'combos')}`),
     db.execute(sql`${tq(tenantId, 'combo_slots', 'id')}`),
     db.execute(sql`${tq(tenantId, 'combo_slot_items', 'id')}`),
@@ -99,18 +94,25 @@ export async function backupAll(tenantId: string): Promise<BackupData> {
     db.execute(sql`${tq(tenantId, 'delivery_zones', 'name')}`),
     db.execute(sql`${tq(tenantId, 'recipes', 'id')}`),
     db.execute(sql`${tq(tenantId, 'recipe_ingredients', 'id')}`),
-    db.execute(sql`${tqPlain('modifier_recipes', 'id')}`),
+    db.execute(sql`
+      SELECT mr.* FROM modifier_recipes mr
+      WHERE EXISTS (
+        SELECT 1 FROM modifier_options mo
+        WHERE mo.id = mr.modifier_option_id AND mo.tenant_id = ${tenantId}
+      )
+      ORDER BY mr.id
+    `),
     db.execute(sql`${tq(tenantId, 'modifier_recipe_ingredients', 'id')}`),
     db.execute(sql`${tq(tenantId, 'productions', 'id')}`),
     db.execute(sql`${tq(tenantId, 'production_ingredients', 'id')}`),
     db.execute(sql`${tq(tenantId, 'albaranes', 'id')}`),
     db.execute(sql`${tq(tenantId, 'albaran_lines', 'id')}`),
-    db.execute(sql`${tqPlain('product_batches', 'id')}`),
+    db.execute(sql`${tq(tenantId, 'product_batches', 'id')}`),
     db.execute(sql`${tq(tenantId, 'closures', 'id')}`),
     db.execute(sql`${tq(tenantId, 'webhook_events', 'id')}`),
     db.execute(sql`${tq(tenantId, 'verifactu_registros', 'id')}`),
     db.execute(sql`${tq(tenantId, 'payment_logs', 'id')}`),
-    db.execute(sql`${tqPlain('fiskaly_config')}`),
+    db.execute(fiskalyConfigQuery),
     db.execute(sql`${tq(tenantId, 'modifier_groups', 'id')}`),
     db.execute(sql`${tq(tenantId, 'modifier_options', 'id')}`),
     db.execute(sql`${tq(tenantId, 'product_modifiers', 'id')}`),
@@ -118,7 +120,7 @@ export async function backupAll(tenantId: string): Promise<BackupData> {
     db.execute(sql`${tq(tenantId, 'product_price_rules', 'id')}`),
     db.execute(sql`${tq(tenantId, 'employee_turns', 'id')}`),
     db.execute(sql`${tq(tenantId, 'employees', 'id')}`),
-    db.execute(sql`${tqPlain('gestoria_settings')}`),
+    db.execute(sql`${tq(tenantId, 'gestoria_settings')}`),
     db.execute(sql`${tq(tenantId, 'gestoria_documents', 'id')}`),
     db.execute(sql`${tq(tenantId, 'gestoria_document_lines', 'id')}`),
     db.execute(sql`${tq(tenantId, 'gestoria_payrolls', 'id')}`),

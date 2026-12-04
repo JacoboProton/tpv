@@ -55,9 +55,14 @@ async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> 
   if (TPV_API_KEY) headers['x-tpv-key'] = TPV_API_KEY;
   if (_sessionToken) headers['Authorization'] = `Bearer ${_sessionToken}`;
   if (_deviceId) headers['x-device-id'] = _deviceId;
+  const { headers: customHeaders, ...requestOptions } = options;
+  const mergedHeaders = new Headers(headers);
+  if (customHeaders) {
+    new Headers(customHeaders).forEach((value, key) => mergedHeaders.set(key, value));
+  }
   const res = await fetch(url, {
-    headers: { ...headers, ...options.headers as Record<string, string> },
-    ...options,
+    ...requestOptions,
+    headers: mergedHeaders,
   });
   const corrId = res.headers.get('x-correlation-id'); if (corrId) setCorrelationId(corrId);
   if (!res.ok) {

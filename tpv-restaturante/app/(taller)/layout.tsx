@@ -191,7 +191,7 @@ export default function TallerLayout({
     setAlmacenUbicacion, showToast,
   });
 
-  const { isOffline, pendingMutations } = useOfflineSync();
+  const { isOffline, pendingMutations, blockedMutations } = useOfflineSync();
 
   useKeyboardShortcuts({
     onToggleCommandPalette: useCallback(() => setShowCommands(p => !p), []),
@@ -247,7 +247,7 @@ export default function TallerLayout({
 
       <div className="flex flex-col flex-1 min-w-0" style={{ maxHeight: '100vh', overflowY: 'auto' }}>
 
-      {isOffline && <OfflineBanner colors={C} pendingMutations={pendingMutations + pendingSalesCount} />}
+      {(isOffline || blockedMutations > 0) && <OfflineBanner colors={C} pendingMutations={pendingMutations + pendingSalesCount} blockedMutations={blockedMutations} isOffline={isOffline} />}
 
       <QrCallBanner qrCalls={qrCalls} colors={C} onDismiss={dismissQrCalls} />
 

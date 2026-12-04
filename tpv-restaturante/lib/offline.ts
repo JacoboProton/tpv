@@ -60,12 +60,14 @@ export interface MutationV2 {
   method: string
   schemaName: string
   payload: unknown
+  basePayload?: unknown
   idempotencyKey: string
   coalesce: boolean
   createdAt: number
   attempts: number
   nextRetryAt: number
   lastError?: string
+  blocked?: boolean
 }
 
 export const MUTATION_SCHEMAS: Record<string, z.ZodType> = {
@@ -120,21 +122,25 @@ export function getMutations(): MutationV2[] {
   } catch { return []; }
 }
 
-function persistQueue(q: MutationV2[]): void {
+function persistQueue(q: MutationV2[]): boolean {
   try {
     localStorage.setItem(QUEUE_KEY, JSON.stringify(q))
-  } catch { /* quota */ }
+    return true
+  } catch {
+    return false
+  }
 }
 
 export interface EnqueueMutationInput {
   key: string
   method?: string
   payload: unknown
+  basePayload?: unknown
   idempotencyKey?: string
   coalesce?: boolean
 }
 
-export function enqueueMutation(input: EnqueueMutationInput | string, payload?: unknown, method = 'PUT'): void {
+export function enqueueMutation(input: EnqueueMutationInput | string, payload?: unknown, method = 'PUT'): boolean {
   if (typeof input === 'string') {
     // Backwards-compatible shim: enqueueMutation('/api/x', '{"a":1}')
     input = { key: input, payload, method }
@@ -156,6 +162,7 @@ export function enqueueMutation(input: EnqueueMutationInput | string, payload?: 
     method: m,
     schemaName: key,
     payload: body,
+    basePayload: input.basePayload,
     idempotencyKey,
     coalesce,
     createdAt: now,
@@ -164,15 +171,21 @@ export function enqueueMutation(input: EnqueueMutationInput | string, payload?: 
   }
 
   if (coalesce) {
-    const dropIdx = q.findIndex(mut => mut.key === key)
-    if (dropIdx >= 0) q.splice(dropIdx, 1)
+    const dropIdx = q.findIndex(mut => mut.key === key && !mut.blocked)
+    if (dropIdx >= 0) {
+      const previous = q[dropIdx]
+      if (key === '/api/floor' && previous.basePayload !== undefined) {
+        mutation.basePayload = previous.basePayload
+      }
+      q.splice(dropIdx, 1)
+    }
     q.push(mutation)
   } else if (existingIdx >= 0) {
     q[existingIdx] = mutation
   } else {
     q.push(mutation)
   }
-  persistQueue(q)
+  return persistQueue(q)
 }
 
 export function dequeueMutation(): MutationV2 | null {
@@ -183,7 +196,7 @@ export function dequeueMutation(): MutationV2 | null {
 }
 
 export function getDueMutations(now = Date.now()): MutationV2[] {
-  return getMutations().filter(m => m.nextRetryAt <= now)
+  return getMutations().filter(m => !m.blocked && m.nextRetryAt <= now)
 }
 
 export function setMutations(q: MutationV2[]): void {
@@ -201,6 +214,10 @@ export function updateMutation(id: string, patch: Partial<MutationV2>): void {
 
 export function removeMutation(id: string): void {
   persistQueue(getMutations().filter(m => m.id !== id))
+}
+
+export function blockMutation(id: string, error: string): void {
+  updateMutation(id, { blocked: true, lastError: error })
 }
 
 export function clearMutations(): void {

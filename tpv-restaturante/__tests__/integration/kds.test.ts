@@ -6,9 +6,9 @@ const dbData = new Map<object, any[]>();
 function seed(table: object, data: any[]) { dbData.set(table, data); }
 
 const mockRbac = vi.hoisted(() => ({ authorized: true, employee: { id: 'e1', role: 'admin', tenantId: 'default' } }));
+const mockDbState = vi.hoisted(() => ({ insertedValues: [] as unknown[] }));
 
 vi.mock('@/lib/rbac', () => ({ requireRole: () => async () => mockRbac }));
-vi.mock('@/lib/tenant', () => ({ getTenantId: () => 'default' }));
 
 vi.mock('@/lib/drizzle', () => {
   function thenable(data: any[]) {
@@ -26,7 +26,10 @@ vi.mock('@/lib/drizzle', () => {
   }
   const db: any = {
     select: () => ({ from }),
-    insert: () => ({ values: () => Promise.resolve([]) }),
+    insert: () => ({ values: (values: unknown) => {
+      mockDbState.insertedValues.push(values);
+      return Promise.resolve([]);
+    } }),
     update: () => ({ set: () => ({ where: () => Promise.resolve([]) }) }),
     delete: () => ({ where: () => Promise.resolve([]) }),
     transaction: (cb: any) => cb(db),
@@ -37,6 +40,7 @@ vi.mock('@/lib/drizzle', () => {
 
 beforeEach(() => {
   dbData.clear();
+  mockDbState.insertedValues = [];
   mockRbac.authorized = true;
   mockRbac.employee = { id: 'e1', role: 'admin', tenantId: 'default' };
   (mockRbac as any).error = undefined;
@@ -110,6 +114,18 @@ describe('POST /api/kds generate', () => {
     }));
     expect(res.status).toBe(401);
   });
+
+  it('uses the authenticated tenant instead of the request tenant header', async () => {
+    mockRbac.employee = { id: 'e1', role: 'admin', tenantId: 'session-tenant' };
+    const { POST } = await import('../../app/api/kds/route');
+    const res = await POST(req('http://localhost', {
+      method: 'POST',
+      headers: { 'x-tenant-id': 'attacker-tenant' },
+      body: { action: 'generate' },
+    }));
+    expect(res.status).toBe(200);
+    expect(mockDbState.insertedValues[0]).toMatchObject({ tenantId: 'session-tenant' });
+  });
 });
 
 describe('GET /api/kds', () => {
@@ -122,7 +138,7 @@ describe('GET /api/kds', () => {
     const res = await GET(req('http://localhost?deviceId=dev1'));
     const body = await res.json();
     expect(body.paired).toBe(true);
-    expect(body.pairing.deviceId).toBe('dev1');
+    expect(body.pairing).toBeUndefined();
   });
 
   it('returns not paired when deviceId not found', async () => {

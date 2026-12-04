@@ -53,8 +53,8 @@ function propogateCorrelationId(req: NextRequest, res: NextResponse, requestHead
 
 const PUBLIC_PATHS = [
   '/api/health',
-  '/api/webhooks/', '/api/pedir/', '/api/reservar/', '/api/waitlist/',
-  '/api/qr/', '/api/qr-order', '/api/qr-calls', '/api/kds', '/api/kds/audit',
+  '/api/webhooks/', '/api/pedir/', '/api/reservar/',
+  '/api/qr/', '/api/qr-order', '/api/qr-calls',
   '/api/fichar/',
   '/api/stripe/webhook',
   '/api/reservations/availability',
@@ -63,8 +63,29 @@ const PUBLIC_PATHS = [
   '/api/demo-seed',
 ];
 
-function isPublicPath(pathname: string): boolean {
-  return PUBLIC_PATHS.some(p => pathname.startsWith(p));
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+export async function isPublicPath(req: NextRequest): Promise<boolean> {
+  const { pathname, searchParams } = req.nextUrl;
+  if (PUBLIC_PATHS.some(p => pathname.startsWith(p))) return true;
+
+  if ((pathname === '/api/kds' || pathname === '/api/kds/') &&
+      req.method === 'GET' && Boolean(searchParams.get('deviceId'))) {
+    return true;
+  }
+
+  if ((pathname === '/api/kds' || pathname === '/api/kds/') && req.method === 'POST') {
+    try {
+      const body: unknown = await req.clone().json();
+      return isRecord(body) && body.action === 'verify';
+    } catch {
+      return false;
+    }
+  }
+
+  return false;
 }
 
 interface AuthResult {
@@ -139,13 +160,11 @@ async function resolveAuth(req: NextRequest): Promise<{ auth: AuthResult | null;
 }
 
 export async function proxy(req: NextRequest) {
-  const { pathname } = req.nextUrl;
-
   if (req.method === 'OPTIONS') {
     return propogateCorrelationId(req, new NextResponse(null, { status: 204, headers: corsHeaders(req) }));
   }
 
-  if (isPublicPath(pathname)) return corsNext(req);
+  if (await isPublicPath(req)) return corsNext(req);
 
   if (!envValidated) {
     validateEnv();

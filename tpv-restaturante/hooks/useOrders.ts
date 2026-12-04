@@ -6,6 +6,7 @@ import type { ModifierData } from '../domain/catalog/modifier-groups'
 import { round2 } from '../components/constants'
 import { enqueueMutation, cacheSet } from '../lib/offline'
 import { saveFloor } from '../infrastructure/database/floor-repository'
+import { getLastFloor } from '../lib/api'
 import { broadcastFloorUpdate, broadcastReadyNotification } from '../lib/realtime'
 import { buildTicketHtml, printTicketHtml } from '../lib/ticket-template'
 import { calculateIgic } from '../domain/invoice/invoice'
@@ -52,12 +53,21 @@ export function useOrders({
   const persistFloor = useCallback(async (next: Floor) => {
     setFloor(next)
     if (trainingMode) return
+    const basePayload = getLastFloor()
     try {
       await saveFloor(next)
       broadcastFloorUpdate(next, tenantId)
     } catch {
-      enqueueMutation({ key: '/api/floor', method: 'PUT', payload: next, idempotencyKey: `floor:${Date.now()}:${Math.random().toString(36).slice(2, 8)}` })
-      showToast('Sin conexión — la sala se guardará cuando vuelva la red')
+      const saved = enqueueMutation({
+        key: '/api/floor',
+        method: 'PUT',
+        payload: next,
+        basePayload,
+        idempotencyKey: `floor:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`,
+      })
+      showToast(saved
+        ? 'Sin conexión — la sala se guardará cuando vuelva la red'
+        : 'No se pudo guardar la sala localmente; vuelve a intentarlo')
     }
   }, [setFloor, trainingMode, tenantId, showToast])
 

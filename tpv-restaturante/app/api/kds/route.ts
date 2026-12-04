@@ -1,8 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { and, desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq } from 'drizzle-orm';
 import { randomBytes } from 'crypto';
 import { getDb } from '../../../lib/drizzle';
-import { getTenantId } from '../../../lib/tenant';
 import { kdsPairings } from '../../../db/schema';
 import { apiOk, apiError, apiBadRequest } from '../../../lib/infrastructure/response';
 import { requireRole } from '../../../lib/rbac';
@@ -26,14 +25,12 @@ export async function GET(req: NextRequest) {
     try {
       const db = getDb();
       const rows = await db.select({
-        id: kdsPairings.id, label: kdsPairings.label,
-        deviceId: kdsPairings.deviceId, createdAt: kdsPairings.createdAt,
-        revoked: kdsPairings.revoked,
+        id: kdsPairings.id,
       }).from(kdsPairings)
         .where(and(eq(kdsPairings.deviceId, deviceId), eq(kdsPairings.revoked, false)))
         .limit(1);
       if (rows.length > 0) {
-        return apiOk({ paired: true, pairing: rows[0] });
+        return apiOk({ paired: true });
       }
       return apiOk({ paired: false });
     } catch (err) { return apiError(err); }
@@ -41,9 +38,10 @@ export async function GET(req: NextRequest) {
 
   const auth = await requireRole(['admin', 'camarero', 'cocina'])(req);
   if (!auth.authorized) return apiError(new Error(auth.error), auth.status);
+  const tenantId = auth.employee?.tenantId;
+  if (!tenantId) return apiError(new Error('Sesión no válida'), 401);
   try {
     const db = getDb();
-    const tenantId = getTenantId(req);
     const rows = await db.select().from(kdsPairings)
       .where(eq(kdsPairings.tenantId, tenantId))
       .orderBy(desc(kdsPairings.createdAt));
@@ -83,9 +81,10 @@ export async function POST(req: NextRequest) {
 
     const auth = await requireRole(['admin', 'camarero', 'cocina'])(req);
     if (!auth.authorized) return apiError(new Error(auth.error), auth.status);
+    const tenantId = auth.employee?.tenantId;
+    if (!tenantId) return apiError(new Error('Sesión no válida'), 401);
 
     if (action === 'generate') {
-      const tenantId = getTenantId(req);
       const code = generateCode();
       const id = makeId();
       const expiresAt = Date.now() + 10 * 60 * 1000;
@@ -104,9 +103,10 @@ export async function POST(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   const auth = await requireRole(['admin', 'camarero', 'cocina'])(req);
   if (!auth.authorized) return apiError(new Error(auth.error), auth.status);
+  const tenantId = auth.employee?.tenantId;
+  if (!tenantId) return apiError(new Error('Sesión no válida'), 401);
   try {
     const db = getDb();
-    const tenantId = getTenantId(req);
     const parsed = IdBody.safeParse(await req.json());
     if (!parsed.success) return apiBadRequest(parsed.error.message);
     const { id } = parsed.data;

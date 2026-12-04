@@ -65,7 +65,7 @@ export const migrations = pgTable("_migrations", {
 });
 
 export const sales = pgTable("sales", {
-	id: text().primaryKey().notNull(),
+	id: text().notNull(),
 	tableId: text("table_id"),
 	tableName: text("table_name"),
 	items: jsonb().default([]).notNull(),
@@ -100,6 +100,7 @@ export const sales = pgTable("sales", {
 	disputeData: jsonb("dispute_data").default({}),
 	ticketNumber: integer("ticket_number"),
 }, (table) => [
+	primaryKey({ columns: [table.tenantId, table.id], name: "sales_pkey"}),
 	index("idx_sales_tenant").using("btree", table.tenantId.asc().nullsLast().op("text_ops")),
 ]);
 
@@ -1371,7 +1372,7 @@ export const productStock = pgTable("product_stock", {
 			foreignColumns: [products.id],
 			name: "product_stock_product_id_fkey"
 		}).onDelete("cascade"),
-	primaryKey({ columns: [table.location, table.productId], name: "product_stock_pkey"}),
+	primaryKey({ columns: [table.tenantId, table.location, table.productId], name: "product_stock_pkey"}),
 ]);
 
 export const categories = pgTable("categories", {

@@ -1,10 +1,58 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
+import { addSale, setDeviceId, setSessionToken, setTenantId } from '../lib/api';
+
+const mocks = vi.hoisted(() => ({
+  storage: {
+    getItem: vi.fn(async () => null),
+    setItem: vi.fn(async () => {}),
+    removeItem: vi.fn(async () => {}),
+    multiSet: vi.fn(async () => {}),
+    multiRemove: vi.fn(async () => {}),
+  },
+}));
+
+vi.mock('@react-native-async-storage/async-storage', () => ({
+  default: mocks.storage,
+}));
+
+vi.mock('../lib/config', () => ({
+  API_URL: 'https://tpv.example',
+  TPV_API_KEY: 'test-api-key',
+}));
 
 // Tests simplificados que prueban la lógica sin dependencias complejas
 
 describe('API - Logic Tests', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.unstubAllGlobals();
+    setTenantId('default');
+    setSessionToken('');
+    setDeviceId('');
+    mocks.storage.getItem.mockResolvedValue(null);
+  });
+
+  it('preserves authentication and tenant headers when adding custom headers', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      headers: { get: () => null },
+      json: async () => ({ ok: true }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    setTenantId('tenant-1');
+    setSessionToken('session-token');
+    setDeviceId('device-1');
+
+    await addSale({ id: 'sale-1', total: 10 });
+
+    const [, options] = fetchMock.mock.calls[0];
+    const headers = new Headers(options.headers);
+    expect(headers.get('content-type')).toBe('application/json');
+    expect(headers.get('x-tenant-id')).toBe('tenant-1');
+    expect(headers.get('x-tpv-key')).toBe('test-api-key');
+    expect(headers.get('authorization')).toBe('Bearer session-token');
+    expect(headers.get('x-device-id')).toBe('device-1');
+    expect(headers.get('x-idempotency-key')).toBe('sale-1');
   });
 
   describe('Tenant ID Management', () => {

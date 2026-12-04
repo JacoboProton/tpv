@@ -132,7 +132,11 @@ export async function POST(req: NextRequest) {
 
       if (s.paymentIntentId) {
         const [stub] = await db.select({ id: sales.id }).from(sales)
-          .where(and(eq(sales.paymentIntentId, s.paymentIntentId), like(sales.id, 'stub_%')))
+          .where(and(
+            eq(sales.paymentIntentId, s.paymentIntentId),
+            eq(sales.tenantId, tenantId),
+            like(sales.id, 'stub_%'),
+          ))
           .limit(1);
         if (stub) {
           await db.update(sales).set({
@@ -150,7 +154,7 @@ export async function POST(req: NextRequest) {
             invoiceCreatedAt: s.invoiceCreatedAt ?? null,
             stripeConfirmed: true,
             ticketNumber,
-          }).where(eq(sales.id, stub.id));
+          }).where(and(eq(sales.id, stub.id), eq(sales.tenantId, tenantId)));
           return apiOk({ upgradedStub: true, ticketNumber });
         }
       }
@@ -193,7 +197,10 @@ export async function PATCH(req: NextRequest) {
       if (!saleId || !payments) {
         return apiBadRequest('saleId and payments required');
       }
-      await db.update(sales).set({ payments }).where(eq(sales.id, saleId));
+      await db.update(sales).set({ payments }).where(and(
+        eq(sales.id, saleId),
+        eq(sales.tenantId, tenantId),
+      ));
       return apiOk();
     } catch (err) { return apiError(err); }
   });

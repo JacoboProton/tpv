@@ -27,6 +27,10 @@ function toRecords(v: unknown): Array<Record<string, unknown>> {
 export async function PUT(req: NextRequest) {
   const auth = await requireRole(['admin', 'camarero'])(req);
   if (!auth.authorized) return Response.json({ error: auth.error }, { status: auth.status });
+  const idempotencyKey = req.headers.get('x-idempotency-key');
+  if (!idempotencyKey) {
+    return Response.json({ error: 'x-idempotency-key required' }, { status: 400 });
+  }
   const tenantId = getTenantId(req);
   const employeeId = auth.employee?.id || 'unknown';
 
@@ -65,8 +69,11 @@ export async function PUT(req: NextRequest) {
             payment_intent: piId,
             amount: amountCents,
             reason: refund.reason?.includes('duplicado') ? 'duplicate' : 'requested_by_customer',
-          });
+          }, { idempotencyKey });
           stripeRefundId = sr.id;
+          if (currentRefunds.some((entry) => entry.stripeRefundId === stripeRefundId)) {
+            return Response.json({ ok: true, refunds: currentRefunds, stripeRefundId });
+          }
           logPayment({
             tenantId,
             paymentIntentId: piId,

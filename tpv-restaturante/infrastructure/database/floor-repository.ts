@@ -14,11 +14,7 @@ export async function getFloor(): Promise<FloorData | null> {
 
 export async function saveFloor(floor: FloorData): Promise<void> {
   cacheSet('floor', floor)
-  try {
-    await apiSaveFloor(floor)
-  } catch {
-    /* offline — cache handles it */
-  }
+  await apiSaveFloor(floor)
 }
 
 export function getCachedFloor(): FloorData | null {

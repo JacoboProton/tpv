@@ -37,7 +37,7 @@ export function useSalesQueue({ setSales, showToast }: UseSalesQueueProps) {
       cacheSet,
       showToast,
       persistSale: (sale) => {
-        enqueueMutation({
+        return enqueueMutation({
           key: '/api/sales',
           method: 'POST',
           payload: sale,

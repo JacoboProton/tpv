@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { cacheGet, cacheSet, isOnline, onNetworkChange, getMutations, enqueueMutation, dequeueMutation, clearMutations, getDueMutations, computeBackoff, hashPayload, validateMutationPayload } from '../lib/offline';
+import { cacheGet, cacheSet, isOnline, onNetworkChange, getMutations, enqueueMutation, dequeueMutation, clearMutations, getDueMutations, computeBackoff, hashPayload, validateMutationPayload, blockMutation } from '../lib/offline';
 
 beforeEach(() => {
   localStorage.clear();
@@ -73,6 +73,44 @@ describe('mutation queue', () => {
     expect(q[0].payload).toEqual({ v: 2 });
   });
 
+  it('keeps the original floor base when coalescing offline edits', () => {
+    const basePayload = { tables: [{ id: 't1', status: 'libre' }], orders: {} };
+    enqueueMutation({ key: '/api/floor', payload: { tables: [{ id: 't1', status: 'ocupada' }], orders: {} }, basePayload });
+    enqueueMutation({
+      key: '/api/floor',
+      payload: { tables: [{ id: 't1', status: 'cuenta' }], orders: {} },
+      basePayload: { tables: [{ id: 't1', status: 'ocupada' }], orders: {} },
+    });
+
+    expect(getMutations()).toHaveLength(1);
+    expect(getMutations()[0].basePayload).toEqual(basePayload);
+    expect(getMutations()[0].payload).toEqual({ tables: [{ id: 't1', status: 'cuenta' }], orders: {} });
+  });
+
+  it('does not replace a blocked floor conflict with a later edit', () => {
+    enqueueMutation({
+      key: '/api/floor',
+      payload: { tables: [{ id: 't1', status: 'ocupada' }], orders: {} },
+      basePayload: { tables: [{ id: 't1', status: 'libre' }], orders: {} },
+    });
+    const [conflict] = getMutations();
+    blockMutation(conflict.id, 'same-field conflict');
+    enqueueMutation({
+      key: '/api/floor',
+      payload: { tables: [{ id: 't1', status: 'cuenta' }], orders: {} },
+      basePayload: { tables: [{ id: 't1', status: 'libre' }], orders: {} },
+    });
+
+    const mutations = getMutations();
+    expect(mutations).toHaveLength(2);
+    expect(mutations[0]).toMatchObject({
+      blocked: true,
+      payload: { tables: [{ id: 't1', status: 'ocupada' }] },
+    });
+    expect(mutations[1].blocked).toBeUndefined();
+    expect(mutations[1].payload).toEqual({ tables: [{ id: 't1', status: 'cuenta' }], orders: {} });
+  });
+
   it('parses pre-stringified payload shim', () => {
     enqueueMutation('/api/floor', '{"a":1}');
     expect(getMutations()[0].payload).toEqual({ a: 1 });
@@ -111,6 +149,23 @@ describe('mutation retry/backoff', () => {
     const m = getMutations()[0];
     expect(getDueMutations(Date.now())).toHaveLength(1);
     expect(getDueMutations(m.nextRetryAt - 1000)).toHaveLength(0);
+  });
+
+  it('blocked mutations remain queued and are excluded from retries', () => {
+    enqueueMutation({ key: '/api/sales', payload: { id: 'sale-1' }, idempotencyKey: 'sale:sale-1' });
+    const mutation = getMutations()[0];
+    blockMutation(mutation.id, 'HTTP 400');
+
+    expect(getMutations()).toHaveLength(1);
+    expect(getMutations()[0].blocked).toBe(true);
+    expect(getMutations()[0].lastError).toBe('HTTP 400');
+    expect(getDueMutations()).toHaveLength(0);
+  });
+
+  it('enqueue fails explicitly when localStorage cannot persist', () => {
+    const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full'); });
+    expect(enqueueMutation({ key: '/api/sales', payload: { id: 'sale-1' } })).toBe(false);
+    spy.mockRestore();
   });
 
   it('computeBackoff grows exponentially with jitter within bounds', () => {

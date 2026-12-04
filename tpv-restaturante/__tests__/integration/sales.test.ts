@@ -1,9 +1,12 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { SQL } from 'drizzle-orm';
+import { PgDialect } from 'drizzle-orm/pg-core';
 import { sales, ticketCounters, verifactuRegistros } from '../../db/schema';
 import { req } from '../helpers/request';
 
 const dbData = new Map<object, any[]>();
 function seed(table: object, data: any[]) { dbData.set(table, data); }
+const updateConditions = vi.hoisted(() => [] as unknown[]);
 
 const mockRbac = vi.hoisted(() => ({ authorized: true, employee: { id: 'e1', role: 'admin', tenantId: 'default' } }));
 
@@ -43,7 +46,14 @@ vi.mock('@/lib/drizzle', () => {
         onConflictDoNothing: () => Promise.resolve([]),
       }),
     }),
-    update: () => ({ set: () => ({ where: () => Promise.resolve([]) }) }),
+    update: () => ({
+      set: () => ({
+        where: (condition: unknown) => {
+          updateConditions.push(condition);
+          return Promise.resolve([]);
+        },
+      }),
+    }),
     delete: () => ({ where: () => Promise.resolve([]) }),
     transaction: (cb: any) => cb(db),
     execute: () => Promise.resolve({ rows: [] }),
@@ -53,6 +63,7 @@ vi.mock('@/lib/drizzle', () => {
 
 beforeEach(() => {
   dbData.clear();
+  updateConditions.length = 0;
   mockRbac.authorized = true;
   mockRbac.employee = { id: 'e1', role: 'admin', tenantId: 'default' };
   (mockRbac as any).error = undefined;
@@ -123,5 +134,23 @@ describe('POST /api/sales', () => {
     const { POST } = await import('../../app/api/sales/route');
     const res = await POST(req('http://localhost', { method: 'POST', body: {} }));
     expect(res.status).toBe(401);
+  });
+});
+
+describe('PATCH /api/sales', () => {
+  it('scopes payment updates to the current tenant', async () => {
+    const { PATCH } = await import('../../app/api/sales/route');
+    const res = await PATCH(req('http://localhost/api/sales', {
+      method: 'PATCH',
+      body: { saleId: 's1', payments: [{ method: 'cash', amount: 20 }] },
+    }));
+
+    expect(res.status).toBe(200);
+    const condition = updateConditions[0];
+    if (!(condition instanceof SQL)) throw new Error('Expected a SQL where condition');
+
+    const query = new PgDialect().sqlToQuery(condition);
+    expect(query.sql).toContain('"sales"."tenant_id" = $2');
+    expect(query.params).toEqual(['s1', 'default']);
   });
 });
