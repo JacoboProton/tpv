@@ -47,8 +47,10 @@ export function useEmployees({
     setEmployees(next)
     try { await saveEmployees(next) }
     catch {
-      enqueueMutation({ key: '/api/employees', method: 'PUT', payload: next, idempotencyKey: `employees:${Date.now()}` })
-      showToast('Sin conexión — el equipo se guardará cuando vuelva la red')
+      const saved = enqueueMutation({ key: '/api/employees', method: 'PUT', payload: next, idempotencyKey: `employees:${Date.now()}` })
+      showToast(saved
+        ? 'Sin conexión — el equipo se guardará cuando vuelva la red'
+        : 'No se pudo guardar el equipo localmente; vuelve a intentarlo')
     }
   }, [setEmployees, showToast])
 

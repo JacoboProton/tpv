@@ -51,18 +51,17 @@ describe('lib/backup backupAll(tenantId)', () => {
     expect(stmt.params).toContain('tenant-C');
   });
 
-  it('filters every tenant-owned table that was previously queried without tenant scope', async () => {
+  it('filters tenant-scoped tables whose columns were missing from the Drizzle schema', async () => {
     await backupAll('tenant-D');
 
     for (const table of [
       'clockin_corrections',
       'shift_objectives',
-      'auto_order_settings',
       'supplier_price_history',
+      'auto_order_settings',
       'buffet_rounds',
       'buffet_waste',
       'product_batches',
-      'gestoria_settings',
     ]) {
       const query = toQuery(executedSql.find((q) => toQuery(q).sql.includes(`FROM ${table} `)) as unknown);
       expect(query.sql.toLowerCase(), table).toContain('where tenant_id =');

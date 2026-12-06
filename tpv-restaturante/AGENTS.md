@@ -205,7 +205,7 @@ See `.env.example` / README. Key: `TPV_API_KEY` y `NEXT_PUBLIC_TPV_API_KEY` debe
 
 - `docker compose up --build` levanta PostgreSQL 16 + app en puerto 3000.
 - `DATABASE_URL` apunta a `postgres://tpv:tpv_local_dev@postgres:5432/tpv_restaurant`.
-- `scripts/docker-entrypoint.sh` corre `npx drizzle-kit push --force` automáticamente al arrancar (crea tablas en BD fresca) — por eso `drizzle-kit` está en `dependencies` (necesario en la imagen de runtime para migraciones).
+- `scripts/docker-entrypoint.sh` aplica las migraciones versionadas con `npx drizzle-kit migrate` al arrancar; no modifica el esquema mediante `push --force`. `drizzle-kit` permanece en `dependencies` porque el entrypoint de runtime usa su CLI.
 - Fiskaly/Stripe no están configurados en `docker-compose.yml` — añadir como `environment:` si se necesitan.
 - `output: 'standalone'` en `next.config.ts` — necesario para el multi-stage build (ver `Dockerfile`). `@tpv/core` en `transpilePackages`.
 - Para Realtime en Docker necesitas añadir `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` al servicio `app` en `docker-compose.yml`.

@@ -39,7 +39,7 @@ describe('lib/event-bus', () => {
   it('isolates events of different types', () => {
     const handler = vi.fn();
     eventBus.on('order:closed', handler);
-    eventBus.emit('payment:refunded', { saleId: 's', amount: 1, reason: 'r', employeeName: 'e', timestamp: 1 });
+    eventBus.emit('payment:refunded', { saleId: 's', amount: 1, reason: 'r', employeeName: 'e', timestamp: 1, idempotencyKey: 'refund:s:1' });
     expect(handler).not.toHaveBeenCalled();
   });
 

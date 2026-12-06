@@ -49,6 +49,7 @@ export interface PaymentCompletedEvent {
 
 export interface PaymentRefundedEvent {
   saleId: string
+  idempotencyKey: string
   amount: number
   reason: string
   employeeName: string

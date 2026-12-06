@@ -2,11 +2,13 @@ import { z } from 'zod'
 import {
   EmployeePutBody,
   CatalogBody,
+  CatalogPatchBody,
   OffersBody,
   CombosBody,
   MealMenuBody,
   PriceRulesBody,
   SalePostBody,
+  SalePatchBody,
   RefundBody,
 } from './schemas/api-schemas'
 import { FloorPutBodySchema } from './schemas/floorSchema'
@@ -82,6 +84,11 @@ export const MUTATION_SCHEMAS: Record<string, z.ZodType> = {
   '/api/sales/refund': RefundBody,
 }
 
+const METHOD_MUTATION_SCHEMAS: Record<string, z.ZodType> = {
+  'PATCH /api/catalog': CatalogPatchBody,
+  'PATCH /api/sales': SalePatchBody,
+}
+
 const COALESCE_KEYS = new Set(['/api/floor', '/api/employees', '/api/catalog', '/api/offers', '/api/combos', '/api/meal-menus', '/api/price-rules'])
 
 let uidCounter = 0
@@ -105,8 +112,8 @@ export function computeBackoff(attempts: number, jitter = Math.random): number {
   return Math.round(exp + jitter() * BASE_RETRY_MS)
 }
 
-export function validateMutationPayload(key: string, payload: unknown): { ok: true } | { ok: false; error: string } {
-  const schema = MUTATION_SCHEMAS[key]
+export function validateMutationPayload(key: string, payload: unknown, method?: string): { ok: true } | { ok: false; error: string } {
+  const schema = (method ? METHOD_MUTATION_SCHEMAS[`${method.toUpperCase()} ${key}`] : undefined) ?? MUTATION_SCHEMAS[key]
   if (!schema) return { ok: true }
   const res = schema.safeParse(payload)
   if (!res.success) {
@@ -155,7 +162,7 @@ export function enqueueMutation(input: EnqueueMutationInput | string, payload?: 
   const coalesce = input.coalesce ?? COALESCE_KEYS.has(key)
   const now = Date.now()
 
-  const existingIdx = q.findIndex(mut => mut.key === key && mut.idempotencyKey === idempotencyKey)
+  const existingIdx = q.findIndex(mut => !mut.blocked && mut.key === key && mut.idempotencyKey === idempotencyKey)
   const mutation: MutationV2 = {
     id: generateMutationId(),
     key,
@@ -218,6 +225,19 @@ export function removeMutation(id: string): void {
 
 export function blockMutation(id: string, error: string): void {
   updateMutation(id, { blocked: true, lastError: error })
+}
+
+export function retryMutation(id: string, attempts: number, error: string, now = Date.now()): boolean {
+  if (attempts >= MAX_ATTEMPTS) {
+    blockMutation(id, `${error} — se agotaron los reintentos; requiere revisión`)
+    return false
+  }
+  updateMutation(id, {
+    attempts,
+    nextRetryAt: now + computeBackoff(attempts),
+    lastError: error,
+  })
+  return true
 }
 
 export function clearMutations(): void {

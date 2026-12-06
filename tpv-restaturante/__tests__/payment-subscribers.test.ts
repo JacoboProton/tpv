@@ -31,6 +31,7 @@ describe('payment refund subscriber', () => {
 
     eventBus.emit('payment:refunded', {
       saleId: 'sale-1',
+      idempotencyKey: 'refund:operation-1',
       amount: 12,
       reason: 'requested',
       employeeName: 'Alice',
@@ -38,7 +39,7 @@ describe('payment refund subscriber', () => {
     })
 
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledOnce())
-    expect(fetchMock.mock.calls[0][1].headers['x-idempotency-key']).toBe('refund:sale-1:123456')
+    expect(fetchMock.mock.calls[0][1].headers['x-idempotency-key']).toBe('refund:operation-1')
   })
 
   it('reuses the same idempotency key when queuing a failed request', async () => {
@@ -47,6 +48,7 @@ describe('payment refund subscriber', () => {
 
     eventBus.emit('payment:refunded', {
       saleId: 'sale-1',
+      idempotencyKey: 'refund:operation-1',
       amount: 12,
       reason: 'requested',
       employeeName: 'Alice',
@@ -56,7 +58,55 @@ describe('payment refund subscriber', () => {
     await vi.waitFor(() => expect(enqueueMutation).toHaveBeenCalledOnce())
     expect(enqueueMutation).toHaveBeenCalledWith(expect.objectContaining({
       key: '/api/sales/refund',
-      idempotencyKey: 'refund:sale-1:123456',
+      idempotencyKey: 'refund:operation-1',
+    }))
+  })
+
+  it('queues an HTTP error with the same key used for the Stripe retry', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue({
+      ok: false,
+      status: 409,
+      json: async () => ({ error: 'conflict' }),
+    }))
+    registerPaymentSubscribers({ showToast })
+
+    eventBus.emit('payment:refunded', {
+      saleId: 'sale-1',
+      idempotencyKey: 'refund:operation-1',
+      amount: 12,
+      reason: 'requested',
+      employeeName: 'Alice',
+      timestamp: 123456,
+    })
+
+    await vi.waitFor(() => expect(enqueueMutation).toHaveBeenCalledOnce())
+    expect(enqueueMutation).toHaveBeenCalledWith(expect.objectContaining({
+      key: '/api/sales/refund',
+      idempotencyKey: 'refund:operation-1',
+    }))
+  })
+
+  it('queues rejected Bizum updates and keeps their request idempotency key', async () => {
+    const fetchMock = vi.fn().mockResolvedValue({ ok: false, status: 409 })
+    vi.stubGlobal('fetch', fetchMock)
+    registerPaymentSubscribers({ showToast })
+
+    eventBus.emit('payment:completed', {
+      saleId: 'sale-1',
+      tableId: 'table-1',
+      amount: 12,
+      method: 'bizum',
+      payments: [{ method: 'bizum', amount: 12 }],
+      employeeName: 'Alice',
+      timestamp: 123456,
+    })
+
+    await vi.waitFor(() => expect(enqueueMutation).toHaveBeenCalledOnce())
+    expect(fetchMock.mock.calls[0][1].headers['x-idempotency-key']).toBe('payments:sale-1:123456')
+    expect(enqueueMutation).toHaveBeenCalledWith(expect.objectContaining({
+      key: '/api/sales',
+      method: 'PATCH',
+      idempotencyKey: 'payments:sale-1:123456',
     }))
   })
 })

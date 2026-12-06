@@ -15,11 +15,17 @@ function tq(tenantId: string, table: string, orderBy = '') {
   return sql`SELECT * FROM ${tableName} WHERE tenant_id = ${tenantId}`;
 }
 
+function defaultTenantOnlyQuery(tenantId: string, table: string) {
+  const tableName = sql.raw(table);
+  return tenantId === 'default'
+    ? sql`SELECT * FROM ${tableName}`
+    : sql`SELECT * FROM ${tableName} WHERE false`;
+}
+
 export async function backupAll(tenantId: string): Promise<BackupData> {
   const db = getDb();
-  const fiskalyConfigQuery = tenantId === 'default'
-    ? sql`SELECT * FROM fiskaly_config`
-    : sql`SELECT * FROM fiskaly_config WHERE false`;
+  // Fiskaly settings are installation-wide and have no tenant_id.
+  const fiskalyConfigQuery = defaultTenantOnlyQuery(tenantId, 'fiskaly_config');
 
   const [
     categories, products, tables, orders, sales, employees, accessLogs,
