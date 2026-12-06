@@ -3,6 +3,11 @@ import { Page, expect } from '@playwright/test';
 // Para los tests de login: flujo completo de autenticación vía UI.
 export async function loginAsAdmin(page: Page) {
   await page.goto('/', { timeout: 20000 });
+  const resetStatus = await page.evaluate(async () => {
+    const response = await fetch('/api/test/reset-rate-limits', { method: 'POST' });
+    return response.status;
+  });
+  expect(resetStatus, 'E2E rate limits must reset before each admin login').toBe(200);
   await expect(page.getByText('LA COMANDA')).toBeVisible({ timeout: 15000 });
   await page.getByText('ENTRADA').click();
   await expect(page.getByText('Selecciona tu usuario')).toBeVisible({ timeout: 8000 });
