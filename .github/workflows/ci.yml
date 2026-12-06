@@ -28,10 +28,11 @@ jobs:
         with:
           node-version: 20
           cache: npm
-          cache-dependency-path: tpv-restaturante/package-lock.json
+          cache-dependency-path: package-lock.json
 
       - name: Install dependencies
         run: npm ci
+        working-directory: .
 
       - name: Typecheck @tpv/core
         run: npx tsc --noEmit
@@ -82,10 +83,11 @@ jobs:
         with:
           node-version: 20
           cache: npm
-          cache-dependency-path: tpv-restaturante/package-lock.json
+          cache-dependency-path: package-lock.json
 
       - name: Install dependencies
         run: npm ci
+        working-directory: .
 
       - name: Build Next.js
         run: npm run build
