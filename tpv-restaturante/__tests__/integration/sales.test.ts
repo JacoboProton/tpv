@@ -127,6 +127,19 @@ describe('POST /api/sales', () => {
     expect(body.ticketNumber).toBe(42);
   });
 
+  it('rejects null invoiceCreatedAt so unset timestamps are omitted from the payload', async () => {
+    const { POST } = await import('../../app/api/sales/route');
+    const res = await POST(req('http://localhost', {
+      method: 'POST',
+      body: {
+        id: 's1', items: [], subtotal: 0, total: 0, totalWithTip: 0,
+        closedAt: Date.now(), invoiceCreatedAt: null,
+      },
+    }));
+
+    expect(res.status).toBe(400);
+  });
+
   it('requires auth', async () => {
     mockRbac.authorized = false;
     (mockRbac as any).error = 'no autorizado';
