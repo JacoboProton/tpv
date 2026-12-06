@@ -8,9 +8,15 @@ export async function loginAsAdmin(page: Page) {
   await expect(page.getByText('Selecciona tu usuario')).toBeVisible({ timeout: 8000 });
   await page.getByRole('button', { name: /Administrador/ }).first().click();
   await expect(page.getByText('Introduce tu PIN de 4 dígitos')).toBeVisible({ timeout: 8000 });
+  const verificationResponse = page.waitForResponse(
+    response => new URL(response.url()).pathname === '/api/employees' && response.request().method() === 'POST',
+    { timeout: 15000 },
+  );
   for (const d of ['1', '2', '3', '4']) {
     await page.getByRole('button', { name: d, exact: true }).click();
   }
-  await expect(page.getByText('SALÓN')).toBeVisible({ timeout: 30000 });
+  const response = await verificationResponse;
+  expect(response.status(), 'PIN verification request failed before salon navigation').toBe(200);
+  await expect(page.getByText('SALÓN')).toBeVisible({ timeout: 15000 });
   await expect(page.getByText('Mesa 1')).toBeVisible({ timeout: 10000 });
 }
