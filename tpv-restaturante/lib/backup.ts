@@ -121,7 +121,7 @@ export async function backupAll(tenantId: string): Promise<BackupData> {
     db.execute(fiskalyConfigQuery),
     db.execute(sql`${tq(tenantId, 'modifier_groups', 'id')}`),
     db.execute(sql`${tq(tenantId, 'modifier_options', 'id')}`),
-    db.execute(sql`${tq(tenantId, 'product_modifiers', 'id')}`),
+    db.execute(sql`${tq(tenantId, 'product_modifiers', 'group_id, product_id')}`),
     db.execute(sql`${tq(tenantId, 'product_stock', 'id')}`),
     db.execute(sql`${tq(tenantId, 'product_price_rules', 'id')}`),
     db.execute(sql`${tq(tenantId, 'employee_turns', 'id')}`),
