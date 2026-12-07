@@ -45,6 +45,9 @@ jobs:
       - name: Install deps (npm workspaces)
         run: npm ci
 
+      - name: Build @tpv/core
+        run: npm run build:core
+
       - name: Install Playwright browsers (chromium)
         working-directory: tpv-restaturante
         run: npx playwright install --with-deps chromium
@@ -57,8 +60,8 @@ jobs:
         working-directory: tpv-restaturante
         run: npm run test:e2e
         env:
-          # El webServer (npm run dev) lanza el server; el seed de catálogo/piso/
-          # empleados lo hace el cliente (hooks/useAppInit) sobre la BD vacía.
+          # El cliente seed de catálogo y piso tras el login; global-setup
+          # inserta los empleados iniciales que necesita la verificación del PIN.
           DATABASE_URL: postgresql://tpv:tpv@localhost:5432/tpv
           TPV_API_KEY: e2e-tpv-api-key
           NEXT_PUBLIC_TPV_API_KEY: e2e-tpv-api-key

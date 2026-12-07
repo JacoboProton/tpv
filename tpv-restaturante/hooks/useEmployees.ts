@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useCallback } from 'react'
+import { useState, useCallback, useRef } from 'react'
 import type { Employee, Floor, CurrentUser } from '../domain/types'
 import { saveEmployees } from '../lib/api'
 import { sessionLogin, sessionKeepalive, sessionLogout, startKeepalive } from '../lib/session'
@@ -36,7 +36,12 @@ export function useEmployees({
 
   const [currentUser, setCurrentUser] = useState<CurrentUser | null>(null)
   const [loginSelected, setLoginSelected] = useState<LoginEmployee | null>(null)
-  const [pinInput, setPinInput] = useState<string>('')
+  const [pinInput, setPinInputState] = useState<string>('')
+  const pinInputRef = useRef('')
+  const setPinInput = useCallback((value: string) => {
+    pinInputRef.current = value
+    setPinInputState(value)
+  }, [])
   const [trainingMode, setTrainingMode] = useState(false)
   const [savedFloor, setSavedFloor] = useState<Floor | null>(null)
   const [showClockinModal, setShowClockinModal] = useState(false)
@@ -93,7 +98,7 @@ export function useEmployees({
     setCurrentUser(null)
     setLoginSelected(null)
     setPinInput('')
-  }, [currentUser])
+  }, [currentUser, setPinInput])
 
   const executeLogin = useCallback(async (pin: string) => {
     const emp = await executeLoginOp(pin, {
@@ -113,20 +118,19 @@ export function useEmployees({
       try { localStorage.setItem('tpv:current_user', emp.id); window.__employeeRole = emp.role; window.__employeeId = emp.id; } catch {}
       setLoginSelected(null)
     }
-  }, [showToast, logout])
+  }, [showToast, logout, setPinInput])
 
-  const pressDigit = useCallback(async (d: string) => {
-    setPinInput(prev => {
-      if (prev.length >= 4) return prev
-      const next = prev + d
-      if (next.length === 4) executeLogin(next)
-      return next
-    })
-  }, [executeLogin])
+  const pressDigit = useCallback((d: string) => {
+    const current = pinInputRef.current
+    if (current.length >= 4) return
+    const next = current + d
+    setPinInput(next)
+    if (next.length === 4) void executeLogin(next)
+  }, [executeLogin, setPinInput])
 
   const deleteDigit = useCallback(() => {
-    setPinInput(p => p.slice(0, -1))
-  }, [])
+    setPinInput(pinInputRef.current.slice(0, -1))
+  }, [setPinInput])
 
   const clockDeps = {
     fetchSummary: (employeeId: string, date: string) =>

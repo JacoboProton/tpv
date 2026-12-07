@@ -1,10 +1,9 @@
 import { NextRequest } from 'next/server';
-import type { Sale } from '@tpv/core';
 import { eq, and, desc, sql } from 'drizzle-orm';
 import { getDb } from '../../../lib/drizzle';
 import { getTenantId } from '../../../lib/tenant';
-import { registerSaleInFiskaly, type FiskalyInvoiceResult } from '../../../lib/fiskaly';
-import { generateRegistroFactura, formatFecha } from '../../../lib/verifactu';
+import { registerSaleInFiskaly } from '../../../lib/fiskaly';
+import { generateRegistroFactura, formatFecha, parseSaleTimestamp } from '../../../lib/verifactu';
 import { verifactuRegistros, verifactuCounters } from '../../../db/schema';
 import { apiOk, apiError, apiBadRequest } from '../../../lib/infrastructure/response';
 import { requireRole } from '../../../lib/rbac';
@@ -38,13 +37,16 @@ export async function POST(req: NextRequest) {
     const bodyJson: { saleId: string; sale: Record<string, unknown> } = await req.json();
     const { saleId } = bodyJson;
     const sale = bodyJson.sale as {
-      closedAt?: number; total?: number; totalWithTip?: number;
+      closedAt?: number | string | null; total?: number; totalWithTip?: number;
       paymentIntentId?: string; items?: { productId?: string; name?: string; qty?: number; price?: number }[];
       id?: string; tableName?: string;
     };
     if (!saleId || !sale) {
       return apiBadRequest('saleId y sale son requeridos');
     }
+    const closedAt = sale.closedAt == null ? Date.now() : parseSaleTimestamp(sale.closedAt);
+    if (closedAt === null) return apiBadRequest('sale.closedAt debe ser un timestamp válido');
+    const saleWithTimestamp = { ...sale, closedAt };
 
     const existing = await db.select({ id: verifactuRegistros.id }).from(verifactuRegistros)
       .where(and(eq(verifactuRegistros.saleId, saleId), eq(verifactuRegistros.tenantId, tenantId)));
@@ -55,7 +57,8 @@ export async function POST(req: NextRequest) {
       return apiOk(row[0]);
     }
 
-    const year = new Date(sale.closedAt ?? Date.now()).getFullYear();
+    const year = new Date(closedAt).getFullYear();
+    if (!Number.isFinite(year)) return apiBadRequest('sale.closedAt debe ser un timestamp válido');
     const [counterRow] = await db.insert(verifactuCounters).values({
       tenantId, year, counter: 1,
     }).onConflictDoUpdate({
@@ -68,7 +71,7 @@ export async function POST(req: NextRequest) {
     const importeTotal = Number((sale.total ?? sale.totalWithTip ?? 0).toFixed(2));
     const baseImponible = Number((importeTotal / 1.07).toFixed(2));
     const cuotaIva = Number((importeTotal - baseImponible).toFixed(2));
-    const fechaExpedicion = formatFecha(sale.closedAt ?? Date.now());
+    const fechaExpedicion = formatFecha(closedAt);
     const now = Date.now();
 
     let fiskalyInvoiceId: string | null = null;
@@ -86,13 +89,13 @@ export async function POST(req: NextRequest) {
     const previousHash = lastRows.length > 0 ? lastRows[0].huella : '0';
 
     try {
-      const fiskalyResult = await registerSaleInFiskaly(sale, numSerie);
+      const fiskalyResult = await registerSaleInFiskaly(saleWithTimestamp, numSerie);
       fiskalyInvoiceId = fiskalyResult.fiskalyInvoiceId ?? null;
       verificationUrl = fiskalyResult.verificationUrl ?? null;
       qrUrl = fiskalyResult.qrUrl ?? null;
       estado = 'registrado';
 
-      const localResult = generateRegistroFactura(sale, previousHash, numSerie, {
+      const localResult = generateRegistroFactura(saleWithTimestamp, previousHash, numSerie, {
         importeTotal,
         baseImponible,
         cuotaIGIC: cuotaIva,
@@ -104,7 +107,7 @@ export async function POST(req: NextRequest) {
       if (!qrUrl) qrUrl = localResult.qrUrl;
     } catch (fkErr) {
       console.warn('Fiskaly fallback a simulación local:', (fkErr as Error).message);
-      const fallback = generateRegistroFactura(sale, previousHash, numSerie, {
+      const fallback = generateRegistroFactura(saleWithTimestamp, previousHash, numSerie, {
         importeTotal,
         baseImponible,
         cuotaIGIC: cuotaIva,

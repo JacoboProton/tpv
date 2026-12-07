@@ -98,6 +98,21 @@ export async function rateLimit(
   return redisLimit(key, max, windowMs);
 }
 
+export function isE2ETestMode(): boolean {
+  return process.env.TPV_E2E_TEST === 'true' &&
+    (process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'test');
+}
+
+export function resetRateLimitsForE2E(): void {
+  if (!isE2ETestMode()) {
+    throw new Error('Rate-limit reset is only available to the E2E test server');
+  }
+  if (redis) {
+    throw new Error('E2E rate-limit reset requires the in-memory rate-limit store');
+  }
+  memStore.clear();
+}
+
 export async function checkRateLimit(
   key: string,
   maxAttempts: number,

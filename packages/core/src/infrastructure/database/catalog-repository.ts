@@ -1,4 +1,4 @@
-import type { Product } from '../../domain/types'
+import type { Product } from '../../domain/types.js'
 
 export interface CatalogProduct extends Product {
   category: string

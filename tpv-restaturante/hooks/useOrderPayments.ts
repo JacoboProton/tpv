@@ -139,7 +139,7 @@ export function useOrderPayments(
       items: sale.items, subtotal: sale.subtotal, discount: orderDiscount, total: sale.total, tip: tipAmount, totalWithTip: sale.totalWithTip,
       paymentMethod: sale.paymentMethod, payments: sale.payments, isFiado: sale.isFiado, isDebtPayment: wasDebt,
       employeeId: currentUser?.id || null, employeeName: currentUser?.name || null,
-      closedAt: String(sale.closedAt),
+      closedAt: sale.closedAt,
     })
 
     resetPaymentState()

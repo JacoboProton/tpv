@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { validateEnv } from './lib/env';
-import { rateLimit, getClientIp } from './lib/rate-limit';
+import { rateLimit, getClientIp, isE2ETestMode } from './lib/rate-limit';
 import { extractToken, verifySessionToken, type SessionClaimsVerified } from './lib/auth/jwt';
 import { verifyApiKey } from './lib/auth/api-keys';
 
@@ -69,6 +69,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 export async function isPublicPath(req: NextRequest): Promise<boolean> {
   const { pathname, searchParams } = req.nextUrl;
+  if (isE2ETestMode() && pathname === '/api/test/reset-rate-limits') return true;
   if (PUBLIC_PATHS.some(p => pathname.startsWith(p))) return true;
 
   if ((pathname === '/api/kds' || pathname === '/api/kds/') &&
@@ -172,9 +173,11 @@ export async function proxy(req: NextRequest) {
   }
 
   const ip = getClientIp(req);
-  const rl = await rateLimit(`mw:${ip}`, 120, 60_000);
-  if (!rl.allowed) {
-    return errorResponse(req, 429, { error: 'Demasiadas solicitudes' });
+  if (!isE2ETestMode()) {
+    const rl = await rateLimit(`mw:${ip}`, 120, 60_000);
+    if (!rl.allowed) {
+      return errorResponse(req, 429, { error: 'Demasiadas solicitudes' });
+    }
   }
 
   const { requestHeaders, unauthorized } = await resolveAuth(req);

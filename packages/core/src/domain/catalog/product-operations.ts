@@ -1,4 +1,4 @@
-import type { NewProductInput, StockDelta, Product, Catalog, StockEntry } from '../types'
+import type { NewProductInput, StockDelta, Product, Catalog, StockEntry } from '../types.js'
 
 export type { NewProductInput, StockDelta }
 

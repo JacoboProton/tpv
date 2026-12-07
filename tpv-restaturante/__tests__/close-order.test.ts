@@ -59,4 +59,20 @@ describe('executeCloseOrder sale id', () => {
 
     expect(sale.id).toMatch(/^s_1234567890000_[a-z0-9]+$/)
   })
+
+  it('omits invoiceCreatedAt when no invoice is requested', () => {
+    const { sale } = executeCloseOrder(makeInput())
+
+    expect(sale.invoiceCreatedAt).toBeUndefined()
+    expect(JSON.parse(JSON.stringify(sale))).not.toHaveProperty('invoiceCreatedAt')
+  })
+
+  it('sets a numeric invoiceCreatedAt when an invoice is requested', () => {
+    const input = makeInput()
+    input.invoice = { nif: 'B12345678', name: 'Cliente', address: '', email: '' }
+
+    const { sale } = executeCloseOrder(input)
+
+    expect(typeof sale.invoiceCreatedAt).toBe('number')
+  })
 })

@@ -1,4 +1,4 @@
-import type { Floor } from '../../domain/types'
+import type { Floor } from '../../domain/types.js'
 
 export function countPendingBar(floor: Floor): number {
   return floor?.orders ? Object.values(floor.orders).reduce((s, o) =>
