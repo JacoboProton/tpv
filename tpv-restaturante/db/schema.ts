@@ -1385,9 +1385,9 @@ export const productStock = pgTable("product_stock", {
 }, (table) => [
 	index("idx_product_stock_tenant").using("btree", table.tenantId.asc().nullsLast().op("text_ops")),
 	foreignKey({
-			columns: [table.productId],
-			foreignColumns: [products.id],
-			name: "product_stock_product_id_fkey"
+			columns: [table.productId, table.tenantId],
+			foreignColumns: [products.id, products.tenantId],
+			name: "product_stock_tenant_product_fkey"
 		}).onDelete("cascade"),
 	primaryKey({ columns: [table.tenantId, table.location, table.productId], name: "product_stock_pkey"}),
 ]);

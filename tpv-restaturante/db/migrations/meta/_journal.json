@@ -92,6 +92,13 @@
       "when": 1796508959810,
       "tag": "0012_quick_paibok",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1796675329677,
+      "tag": "0013_tenant_scoped_product_stock_fk",
+      "breakpoints": true
     }
   ]
 }
