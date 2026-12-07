@@ -1,6 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { isPublicPath } from '../proxy';
 import { req } from './helpers/request';
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 describe('proxy public routes', () => {
   it('keeps waitlist and KDS audit endpoints behind authenticated proxy handling', async () => {
@@ -21,5 +25,14 @@ describe('proxy public routes', () => {
       method: 'POST',
       body: { action: 'generate' },
     }))).toBe(false);
+  });
+
+  it('only exposes the rate-limit reset route in E2E test mode', async () => {
+    vi.stubEnv('NODE_ENV', 'test');
+    expect(await isPublicPath(req('http://localhost/api/test/reset-rate-limits'))).toBe(false);
+
+    vi.stubEnv('TPV_E2E_TEST', 'true');
+    expect(await isPublicPath(req('http://localhost/api/test/reset-rate-limits'))).toBe(true);
+    expect(await isPublicPath(req('http://localhost/api/test/reset-rate-limits/other'))).toBe(false);
   });
 });

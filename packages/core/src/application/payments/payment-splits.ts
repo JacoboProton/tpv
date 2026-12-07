@@ -1,7 +1,7 @@
-import { calculateOrderSubtotal } from '../../domain/order/line-totals'
-import { round2 } from '../../lib/utils'
+import { calculateOrderSubtotal } from '../../domain/order/line-totals.js'
+import { round2 } from '../../lib/utils.js'
 
-import type { OrderItem, Catalog } from '../../domain/types'
+import type { OrderItem, Catalog } from '../../domain/types.js'
 
 export interface PaymentSplitState {
   id: string

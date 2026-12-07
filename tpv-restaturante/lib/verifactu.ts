@@ -22,6 +22,16 @@ export function formatHora(ts: number | string | Date): string {
   return `${hh}:${mi}:${ss}`;
 }
 
+export function parseSaleTimestamp(value: unknown): number | null {
+  const timestamp = typeof value === 'number'
+    ? value
+    : typeof value === 'string' && value.trim() !== ''
+      ? Number(value)
+      : Number.NaN;
+  if (!Number.isFinite(timestamp) || !Number.isFinite(new Date(timestamp).getTime())) return null;
+  return timestamp;
+}
+
 interface RegistroData {
   nif: string;
   numSerie: string;

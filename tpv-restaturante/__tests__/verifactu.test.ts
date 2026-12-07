@@ -1,5 +1,20 @@
 import { describe, it, expect } from 'vitest';
-import { formatFecha, formatHora, computeHash, buildQRUrl, generateRegistroFactura } from '../lib/verifactu';
+import { formatFecha, formatHora, computeHash, buildQRUrl, generateRegistroFactura, parseSaleTimestamp } from '../lib/verifactu';
+
+describe('parseSaleTimestamp', () => {
+  it('normalizes numeric timestamp strings to finite milliseconds', () => {
+    const timestamp = Date.parse('2025-06-15T10:30:00Z');
+    const parsed = parseSaleTimestamp(String(timestamp));
+
+    expect(parsed).toBe(timestamp);
+    expect(new Date(parsed ?? Number.NaN).getFullYear()).toBe(2025);
+  });
+
+  it('rejects invalid timestamps before a counter year can be calculated', () => {
+    expect(parseSaleTimestamp('NaN')).toBeNull();
+    expect(parseSaleTimestamp('')).toBeNull();
+  });
+});
 
 describe('formatFecha', () => {
   it('formats ISO date correctly', () => {
