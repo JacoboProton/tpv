@@ -76,6 +76,21 @@ describe('POST /api/kds verify', () => {
     expect(body.error).toBe('Código inválido');
   });
 
+  it('rejects an expired pairing code', async () => {
+    seed(kdsPairings, [{
+      id: 'k1', code: 'ABC123', label: 'Cocina', deviceId: '',
+      expiresAt: Date.now() - 1, createdAt: Date.now() - 600000, revoked: false, tenantId: 'default',
+    }]);
+    const { POST } = await import('../../app/api/kds/route');
+    const res = await POST(req('http://localhost', {
+      method: 'POST',
+      body: { action: 'verify', code: 'ABC123', deviceId: 'dev1' },
+    }));
+
+    expect(res.status).toBe(400);
+    expect(await res.json()).toMatchObject({ ok: false, error: 'Código inválido' });
+  });
+
   it('rejects revoked code', async () => {
     seed(kdsPairings, [{
       id: 'k1', code: 'ABC123', label: 'Cocina', deviceId: '',

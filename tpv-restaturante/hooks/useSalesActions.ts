@@ -7,6 +7,7 @@ import { clone } from '../components/constants'
 import { eventBus } from '../lib/event-bus'
 import { addRefundToSale } from '../domain/payments/refund'
 import { confirmBizumPayments } from '../domain/payments/bizum'
+import { generateMutationId } from '../lib/offline'
 
 interface UseSalesActionsProps {
   sales: Sale[]
@@ -23,7 +24,8 @@ export function useSalesActions({ sales, setSales, currentUser }: UseSalesAction
     addRefundToSale(sale, refund, currentUser?.name || '—')
     setSales(next)
     eventBus.emit('payment:refunded', {
-      saleId, amount: refund.amount, reason: refund.reason || '',
+      saleId, idempotencyKey: `refund:${generateMutationId()}`,
+      amount: refund.amount, reason: refund.reason || '',
       employeeName: currentUser?.name || '—', timestamp: Date.now(),
     })
   }, [sales, setSales, currentUser])

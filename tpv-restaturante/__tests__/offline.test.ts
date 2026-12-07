@@ -1,5 +1,5 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { cacheGet, cacheSet, isOnline, onNetworkChange, getMutations, enqueueMutation, dequeueMutation, clearMutations, getDueMutations, computeBackoff, hashPayload, validateMutationPayload, blockMutation } from '../lib/offline';
+import { cacheGet, cacheSet, isOnline, onNetworkChange, getMutations, enqueueMutation, dequeueMutation, clearMutations, getDueMutations, computeBackoff, hashPayload, validateMutationPayload, blockMutation, retryMutation, MAX_ATTEMPTS } from '../lib/offline';
 
 beforeEach(() => {
   localStorage.clear();
@@ -93,6 +93,7 @@ describe('mutation queue', () => {
       payload: { tables: [{ id: 't1', status: 'ocupada' }], orders: {} },
       basePayload: { tables: [{ id: 't1', status: 'libre' }], orders: {} },
     });
+
     const [conflict] = getMutations();
     blockMutation(conflict.id, 'same-field conflict');
     enqueueMutation({
@@ -109,6 +110,18 @@ describe('mutation queue', () => {
     });
     expect(mutations[1].blocked).toBeUndefined();
     expect(mutations[1].payload).toEqual({ tables: [{ id: 't1', status: 'cuenta' }], orders: {} });
+  });
+
+  it('keeps blocked idempotent mutations when a duplicate is enqueued', () => {
+    enqueueMutation({ key: '/api/sales/refund', payload: { saleId: 's1' }, idempotencyKey: 'refund:s1:1' });
+    const [mutation] = getMutations();
+    blockMutation(mutation.id, 'HTTP 400');
+
+    enqueueMutation({ key: '/api/sales/refund', payload: { saleId: 's1', refund: { amount: 5 } }, idempotencyKey: 'refund:s1:1' });
+
+    expect(getMutations()).toHaveLength(2);
+    expect(getMutations()[0]).toMatchObject({ blocked: true, lastError: 'HTTP 400' });
+    expect(getMutations()[1].payload).toEqual({ saleId: 's1', refund: { amount: 5 } });
   });
 
   it('parses pre-stringified payload shim', () => {
@@ -162,6 +175,27 @@ describe('mutation retry/backoff', () => {
     expect(getDueMutations()).toHaveLength(0);
   });
 
+  it('retries transient errors until the cap, then blocks the mutation for review', () => {
+    enqueueMutation({ key: '/api/catalog', payload: [{ id: 'p1' }] });
+    const [mutation] = getMutations();
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+
+    expect(retryMutation(mutation.id, 2, 'HTTP 503', 1000)).toBe(true);
+    expect(getMutations()[0]).toMatchObject({
+      attempts: 2,
+      nextRetryAt: 1000 + computeBackoff(2, () => 0),
+      lastError: 'HTTP 503',
+    });
+
+    expect(retryMutation(mutation.id, MAX_ATTEMPTS, 'HTTP 503', 2000)).toBe(false);
+    expect(getMutations()[0]).toMatchObject({
+      attempts: 2,
+      blocked: true,
+      lastError: expect.stringContaining('se agotaron los reintentos'),
+    });
+    expect(getDueMutations(Number.MAX_SAFE_INTEGER)).toEqual([]);
+  });
+
   it('enqueue fails explicitly when localStorage cannot persist', () => {
     const spy = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('full'); });
     expect(enqueueMutation({ key: '/api/sales', payload: { id: 'sale-1' } })).toBe(false);
@@ -194,6 +228,9 @@ describe('mutation retry/backoff', () => {
     expect(validateMutationPayload('/api/employees', { id: 'e1' }).ok).toBe(false)
     expect(validateMutationPayload('/api/floor', { tables: [], orders: {} }).ok).toBe(true)
     expect(validateMutationPayload('/api/floor', []).ok).toBe(false)
+    expect(validateMutationPayload('/api/catalog', { action: 'reorder-carousel', data: [] }, 'PATCH').ok).toBe(true)
+    expect(validateMutationPayload('/api/sales', { saleId: 's1', payments: [] }, 'PATCH').ok).toBe(true)
+    expect(validateMutationPayload('/api/sales', { saleId: 's1', payments: [] }).ok).toBe(false)
     expect(validateMutationPayload('/api/unknown', { anything: true }).ok).toBe(true)
   });
 });

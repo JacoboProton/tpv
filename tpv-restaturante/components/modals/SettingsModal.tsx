@@ -136,8 +136,16 @@ export default function SettingsModal({ C, ticketSettings, setTicketSettings, sh
         <div className="flex gap-2 mt-4">
           <button
             onClick={async () => {
-              try { await saveSettings(ticketSettings) } catch { enqueueMutation('/api/settings', JSON.stringify(ticketSettings)); showToast('Sin conexión — la configuración se guardará cuando vuelva la red') }
-              setShowSettings(false)
+              try {
+                await saveSettings(ticketSettings)
+                setShowSettings(false)
+              } catch {
+                const saved = enqueueMutation('/api/settings', JSON.stringify(ticketSettings))
+                showToast(saved
+                  ? 'Sin conexión — la configuración se guardará cuando vuelva la red'
+                  : 'No se pudo guardar la configuración localmente; vuelve a intentarlo')
+                if (saved) setShowSettings(false)
+              }
             }}
             style={{ background: C.sage, color: '#fff' }}
             className="flex-1 rounded-lg py-2.5 text-sm font-medium"

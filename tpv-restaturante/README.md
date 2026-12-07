@@ -213,7 +213,7 @@ npm run db:pull        # Introspeccionar BD → actualizar schema Drizzle
   - **`drizzle-kit push`** — sincroniza el schema a una BD nueva/dev (no versiona).
   - **`drizzle-kit migrate`** — aplica las migraciones del journal (CLI).
   - **Runtime**: `lib/run-migrations.ts` usa `drizzle-orm/node-postgres/migrator` (lee `_journal.json` + `.sql`) y se expone en `app/api/migrate`.
-- El journal (`db/migrations/meta/_journal.json`) registra las migraciones `0000` → `0008`. Si añades una tabla nueva al schema, genera una migración (`npm run db:generate`) y asegúrate de que quede registrada en el journal — de lo contrario `migrate`/el migrator runtime no la aplicarán.
+- El journal (`db/migrations/meta/_journal.json`) registra las migraciones versionadas actuales. Si añades o cambias una tabla del schema, genera una migración (`npm run db:generate`) y asegúrate de que quede registrada en el journal — de lo contrario `migrate`/el migrator runtime no la aplicarán.
 
 ## Variables de Entorno
 
@@ -332,4 +332,5 @@ Puntos clave:
 - El token de Realtime (`/api/realtime/token`) solo se emite para tenants en `ALLOWED_PUBLIC_TENANTS`, y el cliente de Realtime se autentica con ese JWT (<code>c.setAuth</code>) antes de suscribirse a `floor-sync:<tenant>`.
 - `requireRole()` devuelve el rol leído **desde la BD** (no confía en `x-employee-role`).
 - Operaciones sobre recursos multi-tenant (p. ej. refunds sobre ventas) filtran por `tenantId` del caller, no solo por el `id` del recurso (evita IDOR cross-tenant).
+- `lib/backup.ts` filtra las tablas tenant-owned por `tenant_id`; `fiskaly_config` es configuración de instalación sin tenant y solo se incluye en el backup de `default`. La tabla `tenants` se limita al tenant solicitado.
 - El helper inseguro original (`lib/auth-deprecated.ts`) está renombrado y lanza error si se importa.

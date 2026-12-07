@@ -1,7 +1,7 @@
 'use client'
 
 import { useState, useEffect, useCallback, useRef } from 'react'
-import { onNetworkChange, getMutations, getDueMutations, updateMutation, removeMutation, blockMutation, computeBackoff, MAX_ATTEMPTS, validateMutationPayload } from '../lib/offline'
+import { onNetworkChange, getMutations, getDueMutations, updateMutation, removeMutation, blockMutation, retryMutation, MAX_ATTEMPTS, validateMutationPayload } from '../lib/offline'
 import { advanceLocalClock, mergeLocalClock } from '../lib/floor-vc'
 import { rebaseFloorSnapshot } from '../lib/floor-rebase'
 
@@ -89,13 +89,9 @@ export function useOfflineSync() {
       }
       for (const m of due) {
         if (m.blocked) continue
-        const validation = validateMutationPayload(m.key, m.payload)
+        const validation = validateMutationPayload(m.key, m.payload, m.method)
         if (!validation.ok) {
-          if (m.key === '/api/sales' || m.key === '/api/floor') {
-            blockMutation(m.id, `Mutación inválida: ${validation.error}`)
-          } else {
-            removeMutation(m.id)
-          }
+          blockMutation(m.id, `Mutación inválida: ${validation.error}`)
           continue
         }
         try {
@@ -108,19 +104,7 @@ export function useOfflineSync() {
           }
           if (isRetryableStatus(res.status)) {
             const nextAttempts = m.attempts + 1
-            if (m.key === '/api/floor' && nextAttempts >= MAX_ATTEMPTS) {
-              blockMutation(m.id, `HTTP ${res.status} — sincronización del piso pausada para revisión`)
-              continue
-            }
-            if (m.key !== '/api/sales' && nextAttempts >= MAX_ATTEMPTS) {
-              removeMutation(m.id)
-              continue
-            }
-            updateMutation(m.id, {
-              attempts: nextAttempts,
-              nextRetryAt: Date.now() + computeBackoff(nextAttempts),
-              lastError: `HTTP ${res.status}`,
-            })
+            retryMutation(m.id, nextAttempts, `HTTP ${res.status}`)
           } else if (res.status === 409) {
             if (m.key === '/api/sales') {
               blockMutation(m.id, 'HTTP 409 — conflicto de venta. Requiere revisión')
@@ -130,34 +114,17 @@ export function useOfflineSync() {
               } catch (err) {
                 const nextAttempts = m.attempts + 1
                 const message = err instanceof Error ? err.message : String(err)
-                if (nextAttempts >= MAX_ATTEMPTS) {
-                  blockMutation(m.id, `No se pudo conciliar el piso tras ${MAX_ATTEMPTS} intentos: ${message}`)
-                } else {
-                  updateMutation(m.id, {
-                    attempts: nextAttempts,
-                    nextRetryAt: Date.now() + computeBackoff(nextAttempts),
-                    lastError: message,
-                  })
-                }
+                retryMutation(m.id, nextAttempts, `No se pudo conciliar el piso: ${message}`)
               }
             } else {
-              removeMutation(m.id)
+              blockMutation(m.id, 'HTTP 409 — conflicto de sincronización. Requiere revisión')
             }
           } else {
-            // Las ventas permanentes nunca se descartan: quedan visibles para revisión.
-            if (m.key === '/api/sales' || m.key === '/api/floor') {
-              blockMutation(m.id, `HTTP ${res.status}`)
-            } else {
-              removeMutation(m.id)
-            }
+            blockMutation(m.id, `HTTP ${res.status} — requiere revisión`)
           }
         } catch (err) {
           if (!isTransientError(err)) {
-            if (m.key === '/api/sales' || m.key === '/api/floor') {
-              blockMutation(m.id, err instanceof Error ? err.message : String(err))
-            } else {
-              removeMutation(m.id)
-            }
+            blockMutation(m.id, err instanceof Error ? err.message : String(err))
             continue
           }
           const nextAttempts = m.attempts + 1
@@ -165,15 +132,7 @@ export function useOfflineSync() {
             blockMutation(m.id, `Sin conexión tras ${MAX_ATTEMPTS} intentos; cambio de piso conservado para revisión`)
             continue
           }
-          if (m.key !== '/api/sales' && nextAttempts >= MAX_ATTEMPTS) {
-            removeMutation(m.id)
-            continue
-          }
-          updateMutation(m.id, {
-            attempts: nextAttempts,
-            nextRetryAt: Date.now() + computeBackoff(nextAttempts),
-            lastError: err instanceof Error ? err.message : String(err),
-          })
+          retryMutation(m.id, nextAttempts, err instanceof Error ? err.message : String(err))
         }
       }
     } finally {

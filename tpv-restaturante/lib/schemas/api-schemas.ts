@@ -131,6 +131,11 @@ export const CatalogBody = z.object({
   products: z.array(CatalogProductBody),
 }).passthrough()
 
+export const CatalogPatchBody = z.object({
+  action: z.string().min(1),
+  data: z.unknown().optional(),
+}).passthrough()
+
 // ─── clockin ───
 
 export const ClockinBody = z.object({
@@ -633,6 +638,11 @@ export const SalePostBody = z.object({
   invoiceSent: z.boolean().optional(),
   invoiceSentAt: z.number().optional(),
 }).passthrough()
+
+export const SalePatchBody = z.object({
+  saleId: z.string().min(1),
+  payments: z.array(z.unknown()),
+})
 
 // ─── sales/refund ───
 

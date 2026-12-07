@@ -15,11 +15,17 @@ function tq(tenantId: string, table: string, orderBy = '') {
   return sql`SELECT * FROM ${tableName} WHERE tenant_id = ${tenantId}`;
 }
 
+function defaultTenantOnlyQuery(tenantId: string, table: string) {
+  const tableName = sql.raw(table);
+  return tenantId === 'default'
+    ? sql`SELECT * FROM ${tableName}`
+    : sql`SELECT * FROM ${tableName} WHERE false`;
+}
+
 export async function backupAll(tenantId: string): Promise<BackupData> {
   const db = getDb();
-  const fiskalyConfigQuery = tenantId === 'default'
-    ? sql`SELECT * FROM fiskaly_config`
-    : sql`SELECT * FROM fiskaly_config WHERE false`;
+  // Fiskaly settings are installation-wide and have no tenant_id.
+  const fiskalyConfigQuery = defaultTenantOnlyQuery(tenantId, 'fiskaly_config');
 
   const [
     categories, products, tables, orders, sales, employees, accessLogs,
@@ -115,7 +121,7 @@ export async function backupAll(tenantId: string): Promise<BackupData> {
     db.execute(fiskalyConfigQuery),
     db.execute(sql`${tq(tenantId, 'modifier_groups', 'id')}`),
     db.execute(sql`${tq(tenantId, 'modifier_options', 'id')}`),
-    db.execute(sql`${tq(tenantId, 'product_modifiers', 'id')}`),
+    db.execute(sql`${tq(tenantId, 'product_modifiers', 'group_id, product_id')}`),
     db.execute(sql`${tq(tenantId, 'product_stock', 'id')}`),
     db.execute(sql`${tq(tenantId, 'product_price_rules', 'id')}`),
     db.execute(sql`${tq(tenantId, 'employee_turns', 'id')}`),
