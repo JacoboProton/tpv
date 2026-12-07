@@ -44,7 +44,10 @@ describe('lib/auth/jwt', () => {
   it('rejects a tampered token', async () => {
     process.env.JWT_SECRET = 'unit-test-secret';
     const token = await signSessionToken(claims);
-    const tampered = token.slice(0, -2) + 'aa';
+    const signatureStart = token.lastIndexOf('.') + 1;
+    const signature = token.slice(signatureStart);
+    const tamperedSignature = `${signature[0] === 'A' ? 'B' : 'A'}${signature.slice(1)}`;
+    const tampered = `${token.slice(0, signatureStart)}${tamperedSignature}`;
     await expect(verifySessionToken(tampered)).resolves.toBeNull();
   });
 
