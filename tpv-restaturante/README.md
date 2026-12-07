@@ -227,8 +227,10 @@ Ver `.env.example`. Claves mínimas:
 | `JWT_SECRET` / `JWT_PRIVATE_KEY` | Sesiones (`jose`; RS256 si hay clave privada) |
 | `NEXT_PUBLIC_SUPABASE_URL` | URL proyecto Supabase |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Clave anónima Supabase |
+| `SUPABASE_JWT_SECRET` | Secreto de firma JWT del proyecto Supabase, para tokens de Realtime |
 | `ALLOWED_ORIGINS` | Origenes CORS permitidos |
 | `ALLOWED_PUBLIC_TENANTS` | Tenants alcanzables por rutas públicas (por defecto `default`) |
+| `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | Contador de rate limit compartido, obligatorio en producción |
 | `CRON_SECRET` | Autentica cron/demo-seed internos |
 | `STRIPE_SECRET_KEY` | (opcional) Stripe Terminal + online |
 | `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | (opcional) Stripe publishable |
@@ -267,6 +269,8 @@ Pasos:
 | `NEXT_PUBLIC_TPV_API_KEY` | igual que `TPV_API_KEY` | Debe coincidir |
 | `ALLOWED_ORIGINS` | `https://tu-dominio.onrender.com` | CORS; sin ella otros orígenes no reciben headers CORS |
 | `ALLOWED_PUBLIC_TENANTS` | `default` (o los que quieras públicos) | Tenants alcanzables por rutas públicas |
+| `SUPABASE_JWT_SECRET` | Secreto JWT del proyecto Supabase | `/api/realtime/token` firma JWT que Realtime debe poder verificar |
+| `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | Credenciales REST de una base Upstash Redis compartida | Sin ellas el rate limit falla cerrado en producción; no usar `REDIS_URL` de protocolo Redis |
 
 > **Sobre `NEXT_PUBLIC_TPV_API_KEY` (clave pública).** Es un tradeoff del modelo
 > offline-first: el cliente (POS web, KDS, app móvil) necesita autenticar sus
@@ -330,6 +334,7 @@ Puntos clave:
 
 - Las rutas públicas **nunca usan `getTenantId()`** a ciegas: usan `getPublicTenantId()` (whitelist `ALLOWED_PUBLIC_TENANTS`) y rechazan con 401 si el tenant no está autorizado. Esto evita la exfiltración/inyección cross-tenant anónima (tracking delivery, disponibilidad de reservas, webhooks de delivery, pedidos QR, **qr-calls, kds/audit, token de realtime**).
 - El token de Realtime (`/api/realtime/token`) solo se emite para tenants en `ALLOWED_PUBLIC_TENANTS`, y el cliente de Realtime se autentica con ese JWT (<code>c.setAuth</code>) antes de suscribirse a `floor-sync:<tenant>`.
+- El repositorio no contiene políticas RLS de Supabase para esos canales; el allowlist solo limita qué tenant puede solicitar el token, no demuestra qué puede publicar/leer ese JWT. Verifica las policies del proyecto Supabase antes de considerar cerrado el control de acceso Realtime.
 - `requireRole()` devuelve el rol leído **desde la BD** (no confía en `x-employee-role`).
 - Operaciones sobre recursos multi-tenant (p. ej. refunds sobre ventas) filtran por `tenantId` del caller, no solo por el `id` del recurso (evita IDOR cross-tenant).
 - `lib/backup.ts` filtra las tablas tenant-owned por `tenant_id`; `fiskaly_config` es configuración de instalación sin tenant y solo se incluye en el backup de `default`. La tabla `tenants` se limita al tenant solicitado.
