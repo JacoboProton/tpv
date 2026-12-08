@@ -269,7 +269,7 @@ export const productModifiersRelations = relations(productModifiers, ({one}) => 
 
 export const productStockRelations = relations(productStock, ({one}) => ({
 	product: one(products, {
-		fields: [productStock.productId],
-		references: [products.id]
+		fields: [productStock.productId, productStock.tenantId],
+		references: [products.id, products.tenantId]
 	}),
 }));
