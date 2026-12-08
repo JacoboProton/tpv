@@ -222,15 +222,18 @@ Ver `.env.example`. Claves mínimas:
 | Variable | Descripción |
 |----------|-------------|
 | `DATABASE_URL` | Conexión PostgreSQL (par/prod; `DATABASE_URL_POOLER` si existe) |
+| `DATABASE_URL_POOLER` | Pooler Supabase preferido para producción (`6543` para Transaction Pooler) |
+| `DB_POOLER_PORT` | Puerto opcional para reemplazar el puerto de `DATABASE_URL`; normalmente `6543` |
 | `TPV_API_KEY` | Clave API del proxy |
 | `NEXT_PUBLIC_TPV_API_KEY` | Clave API pública (debe coincidir con `TPV_API_KEY`) |
 | `JWT_SECRET` / `JWT_PRIVATE_KEY` | Sesiones (`jose`; RS256 si hay clave privada) |
 | `NEXT_PUBLIC_SUPABASE_URL` | URL proyecto Supabase |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Clave anónima Supabase |
 | `SUPABASE_JWT_SECRET` | Secreto de firma JWT del proyecto Supabase, para tokens de Realtime |
+| `UPSTASH_REDIS_REST_URL` | (producción) URL REST de Upstash para rate limit compartido |
+| `UPSTASH_REDIS_REST_TOKEN` | (producción) Token REST privado de Upstash |
 | `ALLOWED_ORIGINS` | Origenes CORS permitidos |
 | `ALLOWED_PUBLIC_TENANTS` | Tenants alcanzables por rutas públicas (por defecto `default`) |
-| `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | Contador de rate limit compartido, obligatorio en producción |
 | `CRON_SECRET` | Autentica cron/demo-seed internos |
 | `STRIPE_SECRET_KEY` | (opcional) Stripe Terminal + online |
 | `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY` | (opcional) Stripe publishable |
@@ -272,6 +275,28 @@ Pasos:
 | `SUPABASE_JWT_SECRET` | Secreto JWT del proyecto Supabase | `/api/realtime/token` firma JWT que Realtime debe poder verificar |
 | `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | Credenciales REST de una base Upstash Redis compartida | Sin ellas el rate limit falla cerrado en producción; no usar `REDIS_URL` de protocolo Redis |
 
+3. Configura PostgreSQL y Supabase:
+
+| Variable | Recomendado | Notas |
+|----------|-------------|-------|
+| `DATABASE_URL` | URI del proyecto Supabase activo | Debe apuntar al mismo project ref que las variables públicas |
+| `DATABASE_URL_POOLER` | Transaction Pooler con puerto `6543` | Tiene prioridad sobre `DATABASE_URL` |
+| `NEXT_PUBLIC_SUPABASE_URL` | `https://<project-ref>.supabase.co` | Debe coincidir con `DATABASE_URL` |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Publishable key del mismo proyecto | No es un secreto, pero debe corresponder al proyecto |
+| `UPSTASH_REDIS_REST_URL` | URL REST de Upstash | Necesaria para producción multi-proceso |
+| `UPSTASH_REDIS_REST_TOKEN` | Token REST de Upstash | Nunca se expone al navegador |
+
+No documentes contraseñas, URLs completas con credenciales, secret keys ni tokens dentro del repositorio.
+
+4. Verifica el despliegue:
+
+- `GET /api/health` debe responder `200` con `"database":"ok"`.
+- Si responde `503`, busca en Render Logs `[Health] Database check failed` y usa solo el `name/code` seguro para diagnosticar.
+- El endpoint no registra ni devuelve contraseñas, hosts, URLs, stack traces ni mensajes completos de conexión.
+- En producción, el rate limit falla cerrado si no se configura Upstash. El fallback a memoria solo se activa explícitamente con `RATE_LIMIT_ALLOW_MEMORY_FALLBACK=true` y no comparte contadores entre procesos.
+
+> La configuración de un proyecto Supabase se puede separar de la aplicación. Antes de desplegar, confirma que `DATABASE_URL`, `DATABASE_URL_POOLER`, `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` pertenecen al mismo proyecto.
+
 > **Sobre `NEXT_PUBLIC_TPV_API_KEY` (clave pública).** Es un tradeoff del modelo
 > offline-first: el cliente (POS web, KDS, app móvil) necesita autenticar sus
 > requests cuando no hay sesión JWT, y por ser `NEXT_PUBLIC_` queda incrustada en
@@ -283,9 +308,9 @@ Pasos:
 >   (rotación por tenant/cliente + `activate=false` para desactivar).
 > - No reutilices la clave de cliente para nada que requiera rol empleado/admin.
 
-3. Opcionales: Stripe, Fiskaly, Supabase Realtime, `GLOVO_WEBHOOK_SECRET`, `UBER_WEBHOOK_SECRET`.
-4. Comprueba en logs `[demo] seed -> 200 {"ok":true,...}`.
-5. Login demo: **Administrador 1234** (Ana `1111`, Luis `2222`).
+5. Opcionales: Stripe, Fiskaly, Supabase Realtime, `GLOVO_WEBHOOK_SECRET`, `UBER_WEBHOOK_SECRET`.
+6. Comprueba en logs `[demo] seed -> 200 {"ok":true,...}`.
+7. Login demo: **Administrador 1234** (Ana `1111`, Luis `2222`).
 
 Ver `docs/GUIA_DEMO_HOSTELERO.md`.
 
