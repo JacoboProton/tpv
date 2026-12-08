@@ -1,5 +1,5 @@
-import { euros } from '../../lib/utils';
-import { calculateIgic } from './invoice';
+import { euros } from '../../lib/utils.js';
+import { calculateIgic } from './invoice.js';
 export function esc(value) {
     return String(value !== null && value !== void 0 ? value : '')
         .replace(/&/g, '&amp;')

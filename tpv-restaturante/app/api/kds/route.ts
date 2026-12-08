@@ -72,6 +72,9 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ ok: false, error: 'Código inválido' }, { status: 400 });
       }
       const pairing = rows[0];
+      if (pairing.expiresAt <= Date.now()) {
+        return NextResponse.json({ ok: false, error: 'Código inválido' }, { status: 400 });
+      }
       const devId = deviceId || makeId() + '_dev';
       await db.update(kdsPairings).set({
         deviceId: devId, label: label || pairing.label,

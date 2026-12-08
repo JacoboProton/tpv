@@ -26,7 +26,7 @@ export interface OrderClosedEvent {
   isDebtPayment: boolean
   employeeId: string | null
   employeeName: string | null
-  closedAt: string
+  closedAt: number
 }
 
 export interface ItemSentEvent {
@@ -49,6 +49,7 @@ export interface PaymentCompletedEvent {
 
 export interface PaymentRefundedEvent {
   saleId: string
+  idempotencyKey: string
   amount: number
   reason: string
   employeeName: string

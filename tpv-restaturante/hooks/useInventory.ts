@@ -16,6 +16,16 @@ function isCatalog(v: unknown): v is Catalog {
   return isRecord(v) && Array.isArray(v.products) && Array.isArray(v.categories)
 }
 
+function queueOfflineMutation(
+  input: Parameters<typeof enqueueMutation>[0],
+  showToast: (msg: string) => void,
+  message: string,
+) {
+  showToast(enqueueMutation(input)
+    ? message
+    : 'No se pudo guardar el cambio localmente; vuelve a intentarlo')
+}
+
 interface UseInventoryProps {
   catalog: Catalog
   setCatalog: (c: Catalog) => void
@@ -37,8 +47,11 @@ export function useInventory({ catalog, setCatalog, offers, setOffers, combos, s
     setCatalog(next)
     try { await saveCatalog(next) }
     catch {
-      enqueueMutation({ key: '/api/catalog', method: 'PUT', payload: next, idempotencyKey: `catalog:${Date.now()}` })
-      showToast('Sin conexión — el catálogo se guardará cuando vuelva la red')
+      queueOfflineMutation(
+        { key: '/api/catalog', method: 'PUT', payload: next, idempotencyKey: `catalog:${Date.now()}` },
+        showToast,
+        'Sin conexión — el catálogo se guardará cuando vuelva la red',
+      )
     }
   }, [setCatalog, showToast])
 
@@ -63,25 +76,49 @@ export function useInventory({ catalog, setCatalog, offers, setOffers, combos, s
   const saveOffersFn = useCallback(async (next: Offer[]) => {
     setOffers(next)
     try { await saveOffers(next) }
-    catch { enqueueMutation({ key: '/api/offers', method: 'PUT', payload: next, idempotencyKey: `offers:${Date.now()}` }); showToast('Sin conexión — las ofertas se guardarán cuando vuelva la red') }
+    catch {
+      queueOfflineMutation(
+        { key: '/api/offers', method: 'PUT', payload: next, idempotencyKey: `offers:${Date.now()}` },
+        showToast,
+        'Sin conexión — las ofertas se guardarán cuando vuelva la red',
+      )
+    }
   }, [showToast])
 
   const saveCombosFn = useCallback(async (next: Combo[]) => {
     setCombos(next)
     try { await saveCombos(next) }
-    catch { enqueueMutation({ key: '/api/combos', method: 'PUT', payload: next, idempotencyKey: `combos:${Date.now()}` }); showToast('Sin conexión — los combos se guardarán cuando vuelva la red') }
+    catch {
+      queueOfflineMutation(
+        { key: '/api/combos', method: 'PUT', payload: next, idempotencyKey: `combos:${Date.now()}` },
+        showToast,
+        'Sin conexión — los combos se guardarán cuando vuelva la red',
+      )
+    }
   }, [showToast])
 
   const saveMealMenusFn = useCallback(async (next: MealMenu[]) => {
     try { await saveMealMenus(next) }
-    catch { enqueueMutation({ key: '/api/meal-menus', method: 'PUT', payload: next, idempotencyKey: `meal-menus:${Date.now()}` }); showToast('Sin conexión — los menús se guardarán cuando vuelva la red') }
+    catch {
+      queueOfflineMutation(
+        { key: '/api/meal-menus', method: 'PUT', payload: next, idempotencyKey: `meal-menus:${Date.now()}` },
+        showToast,
+        'Sin conexión — los menús se guardarán cuando vuelva la red',
+      )
+    }
     const updatedMenus = { ...catalog, mealMenus: next }
     setCatalog(updatedMenus)
   }, [setCatalog, showToast])
 
   const savePriceRulesFn = useCallback(async (rules: PriceRule[]) => {
     try { await savePriceRules(rules) }
-    catch { enqueueMutation({ key: '/api/price-rules', method: 'PUT', payload: rules, idempotencyKey: `price-rules:${Date.now()}` }); showToast('Sin conexión — las reglas se guardarán cuando vuelva la red') }
+    catch {
+      queueOfflineMutation(
+        { key: '/api/price-rules', method: 'PUT', payload: rules, idempotencyKey: `price-rules:${Date.now()}` },
+        showToast,
+        'Sin conexión — las reglas se guardarán cuando vuelva la red',
+      )
+    }
     const updatedRules = { ...catalog, priceRules: rules }
     setCatalog(updatedRules)
   }, [setCatalog, showToast])
@@ -90,7 +127,13 @@ export function useInventory({ catalog, setCatalog, offers, setOffers, combos, s
     const payload = JSON.stringify({ action: 'reorder-carousel', data })
     try {
       await fetch('/api/catalog', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: payload })
-    } catch { enqueueMutation({ key: '/api/catalog', method: 'PATCH', payload: { action: 'reorder-carousel', data }, idempotencyKey: `carrusel:${Date.now()}` }); showToast('Sin conexión — el carrusel se guardará cuando vuelva la red') }
+    } catch {
+      queueOfflineMutation(
+        { key: '/api/catalog', method: 'PATCH', payload: { action: 'reorder-carousel', data }, idempotencyKey: `carrusel:${Date.now()}` },
+        showToast,
+        'Sin conexión — el carrusel se guardará cuando vuelva la red',
+      )
+    }
     const updated: unknown = await fetch('/api/catalog').then(r => r.json())
     if (isCatalog(updated)) setCatalog(updated)
   }, [setCatalog, showToast])

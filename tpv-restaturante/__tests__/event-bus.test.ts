@@ -39,7 +39,7 @@ describe('lib/event-bus', () => {
   it('isolates events of different types', () => {
     const handler = vi.fn();
     eventBus.on('order:closed', handler);
-    eventBus.emit('payment:refunded', { saleId: 's', amount: 1, reason: 'r', employeeName: 'e', timestamp: 1 });
+    eventBus.emit('payment:refunded', { saleId: 's', amount: 1, reason: 'r', employeeName: 'e', timestamp: 1, idempotencyKey: 'refund:s:1' });
     expect(handler).not.toHaveBeenCalled();
   });
 
@@ -58,7 +58,7 @@ describe('lib/event-bus', () => {
     eventBus.on('order:closed', b);
     eventBus.clear();
     eventBus.emit('order:created', { orderId: 'o', tableId: 't', tableName: 'm', items: [], employeeName: null, createdAt: 'x' });
-    eventBus.emit('order:closed', { saleId: 's', tableId: 't', tableName: 'm', items: [], subtotal: 0, discount: 0, total: 0, tip: 0, totalWithTip: 0, paymentMethod: 'efectivo', payments: [], isFiado: false, isDebtPayment: false, employeeId: null, employeeName: null, closedAt: 'x' });
+    eventBus.emit('order:closed', { saleId: 's', tableId: 't', tableName: 'm', items: [], subtotal: 0, discount: 0, total: 0, tip: 0, totalWithTip: 0, paymentMethod: 'efectivo', payments: [], isFiado: false, isDebtPayment: false, employeeId: null, employeeName: null, closedAt: 0 });
     expect(a).not.toHaveBeenCalled();
     expect(b).not.toHaveBeenCalled();
   });

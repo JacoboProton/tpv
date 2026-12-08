@@ -183,7 +183,7 @@ export function executeCloseOrder(input: CloseOrderInput): CloseOrderResult {
     invoiceEmail: wantInvoice ? invoice.email : '',
     invoiceNumber: invNum,
     invoiceCreated: wantInvoice,
-    invoiceCreatedAt: wantInvoice ? Date.now() : null,
+    invoiceCreatedAt: wantInvoice ? Date.now() : undefined,
     paymentIntentId,
     payments: fiado ? [{ method: 'fiado', amount: totalWithTip }] : payments,
     paymentMethod: methodLabel,

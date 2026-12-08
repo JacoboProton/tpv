@@ -217,7 +217,11 @@ npm run db:pull        # Introspeccionar BD → actualizar schema Drizzle
   - **`drizzle-kit push`** — sincroniza el schema a una BD nueva/dev (no versiona).
   - **`drizzle-kit migrate`** — aplica las migraciones del journal (CLI).
   - **Runtime**: `lib/run-migrations.ts` usa `drizzle-orm/node-postgres/migrator` (lee `_journal.json` + `.sql`) y se expone en `app/api/migrate`.
+<<<<<<< HEAD
 - El journal (`db/migrations/meta/_journal.json`) registra las migraciones `0000` → `0010`. Si añades una tabla nueva al schema, genera una migración (`npm run db:generate`) y asegúrate de que quede registrada en el journal — de lo contrario `migrate`/el migrator runtime no la aplicarán.
+=======
+- El journal (`db/migrations/meta/_journal.json`) registra las migraciones versionadas actuales. Si añades o cambias una tabla del schema, genera una migración (`npm run db:generate`) y asegúrate de que quede registrada en el journal — de lo contrario `migrate`/el migrator runtime no la aplicarán.
+>>>>>>> 97698209f9b71667652fb629b16226e15b8c5221
 
 ## Variables de Entorno
 
@@ -226,11 +230,15 @@ Ver `.env.example`. Claves mínimas:
 | Variable | Descripción |
 |----------|-------------|
 | `DATABASE_URL` | Conexión PostgreSQL (par/prod; `DATABASE_URL_POOLER` si existe) |
+| `DATABASE_URL_POOLER` | Pooler Supabase preferido para producción (`6543` para Transaction Pooler) |
+| `DB_POOLER_PORT` | Puerto opcional para reemplazar el puerto de `DATABASE_URL`; normalmente `6543` |
 | `TPV_API_KEY` | Clave API del proxy |
 | `NEXT_PUBLIC_TPV_API_KEY` | Clave API pública (debe coincidir con `TPV_API_KEY`) |
 | `JWT_SECRET` / `JWT_PRIVATE_KEY` | Sesiones (`jose`; RS256 si hay clave privada) |
 | `NEXT_PUBLIC_SUPABASE_URL` | URL proyecto Supabase |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Clave anónima Supabase |
+| `UPSTASH_REDIS_REST_URL` | (producción) URL REST de Upstash para rate limit compartido |
+| `UPSTASH_REDIS_REST_TOKEN` | (producción) Token REST privado de Upstash |
 | `ALLOWED_ORIGINS` | Origenes CORS permitidos |
 | `ALLOWED_PUBLIC_TENANTS` | Tenants alcanzables por rutas públicas (por defecto `default`) |
 | `CRON_SECRET` | Autentica cron/demo-seed internos |
@@ -272,6 +280,28 @@ Pasos:
 | `ALLOWED_ORIGINS` | `https://tu-dominio.onrender.com` | CORS; sin ella otros orígenes no reciben headers CORS |
 | `ALLOWED_PUBLIC_TENANTS` | `default` (o los que quieras públicos) | Tenants alcanzables por rutas públicas |
 
+3. Configura PostgreSQL y Supabase:
+
+| Variable | Recomendado | Notas |
+|----------|-------------|-------|
+| `DATABASE_URL` | URI del proyecto Supabase activo | Debe apuntar al mismo project ref que las variables públicas |
+| `DATABASE_URL_POOLER` | Transaction Pooler con puerto `6543` | Tiene prioridad sobre `DATABASE_URL` |
+| `NEXT_PUBLIC_SUPABASE_URL` | `https://<project-ref>.supabase.co` | Debe coincidir con `DATABASE_URL` |
+| `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Publishable key del mismo proyecto | No es un secreto, pero debe corresponder al proyecto |
+| `UPSTASH_REDIS_REST_URL` | URL REST de Upstash | Necesaria para producción multi-proceso |
+| `UPSTASH_REDIS_REST_TOKEN` | Token REST de Upstash | Nunca se expone al navegador |
+
+No documentes contraseñas, URLs completas con credenciales, secret keys ni tokens dentro del repositorio.
+
+4. Verifica el despliegue:
+
+- `GET /api/health` debe responder `200` con `"database":"ok"`.
+- Si responde `503`, busca en Render Logs `[Health] Database check failed` y usa solo el `name/code` seguro para diagnosticar.
+- El endpoint no registra ni devuelve contraseñas, hosts, URLs, stack traces ni mensajes completos de conexión.
+- Si no se configura Upstash, el servidor usa rate limit en memoria y muestra una advertencia; no es seguro como límite compartido entre varios procesos.
+
+> La configuración de un proyecto Supabase se puede separar de la aplicación. Antes de desplegar, confirma que `DATABASE_URL`, `DATABASE_URL_POOLER`, `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` pertenecen al mismo proyecto.
+
 > **Sobre `NEXT_PUBLIC_TPV_API_KEY` (clave pública).** Es un tradeoff del modelo
 > offline-first: el cliente (POS web, KDS, app móvil) necesita autenticar sus
 > requests cuando no hay sesión JWT, y por ser `NEXT_PUBLIC_` queda incrustada en
@@ -283,9 +313,9 @@ Pasos:
 >   (rotación por tenant/cliente + `activate=false` para desactivar).
 > - No reutilices la clave de cliente para nada que requiera rol empleado/admin.
 
-3. Opcionales: Stripe, Fiskaly, Supabase Realtime, `GLOVO_WEBHOOK_SECRET`, `UBER_WEBHOOK_SECRET`.
-4. Comprueba en logs `[demo] seed -> 200 {"ok":true,...}`.
-5. Login demo: **Administrador 1234** (Ana `1111`, Luis `2222`).
+5. Opcionales: Stripe, Fiskaly, Supabase Realtime, `GLOVO_WEBHOOK_SECRET`, `UBER_WEBHOOK_SECRET`.
+6. Comprueba en logs `[demo] seed -> 200 {"ok":true,...}`.
+7. Login demo: **Administrador 1234** (Ana `1111`, Luis `2222`).
 
 Ver `docs/GUIA_DEMO_HOSTELERO.md`.
 
@@ -338,4 +368,5 @@ Puntos clave:
 - El token de Realtime (`/api/realtime/token`) solo se emite para tenants en `ALLOWED_PUBLIC_TENANTS`, y el cliente de Realtime se autentica con ese JWT (<code>c.setAuth</code>) antes de suscribirse a `floor-sync:<tenant>`.
 - `requireRole()` devuelve el rol leído **desde la BD** (no confía en `x-employee-role`).
 - Operaciones sobre recursos multi-tenant (p. ej. refunds sobre ventas) filtran por `tenantId` del caller, no solo por el `id` del recurso (evita IDOR cross-tenant).
+- `lib/backup.ts` filtra las tablas tenant-owned por `tenant_id`; `fiskaly_config` es configuración de instalación sin tenant y solo se incluye en el backup de `default`. La tabla `tenants` se limita al tenant solicitado.
 - El helper inseguro original (`lib/auth-deprecated.ts`) está renombrado y lanza error si se importa.

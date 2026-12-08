@@ -215,7 +215,7 @@ export async function PUT(req: NextRequest) {
       await db.insert(clockinCorrections).values({
         clockinId: id, employeeId, employeeName,
         requestedAction, reason,
-        status: 'pending', createdAt: Date.now(),
+        status: 'pending', createdAt: Date.now(), tenantId,
       });
       return apiOk();
     }
@@ -228,6 +228,7 @@ export async function PUT(req: NextRequest) {
         .set({ status, resolvedBy })
         .where(and(
           eq(clockinCorrections.id, correctionId),
+          eq(clockinCorrections.tenantId, tenantId),
           inArray(
             clockinCorrections.clockinId,
             db.select({ id: clockinLogs.id }).from(clockinLogs).where(eq(clockinLogs.tenantId, tenantId)),

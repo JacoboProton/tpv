@@ -17,6 +17,7 @@ export default defineConfig({
     url: 'http://localhost:3000',
     reuseExistingServer: true,
     timeout: 60000,
+    env: { TPV_E2E_TEST: 'true' },
   },
   projects: [
     { name: 'chromium', use: { browserName: 'chromium' } },

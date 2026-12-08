@@ -758,7 +758,10 @@ export const shiftObjectives = pgTable("shift_objectives", {
 	position: text().default(''),
 	minPeople: integer("min_people").default(1),
 	maxPeople: integer("max_people").default(3),
-});
+	tenantId: text("tenant_id").default('default').notNull(),
+}, (table) => [
+	index("idx_shift_objectives_tenant").using("btree", table.tenantId.asc().nullsLast().op("text_ops")),
+]);
 
 export const timeOffRequests = pgTable("time_off_requests", {
 	id: text().primaryKey().notNull(),
@@ -811,7 +814,10 @@ export const clockinCorrections = pgTable("clockin_corrections", {
 	resolvedBy: text("resolved_by").default(''),
 	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
 	createdAt: bigint("created_at", { mode: "number" }).notNull(),
-});
+	tenantId: text("tenant_id").default('default').notNull(),
+}, (table) => [
+	index("idx_clockin_corrections_tenant").using("btree", table.tenantId.asc().nullsLast().op("text_ops")),
+]);
 
 export const deliveryZones = pgTable("delivery_zones", {
 	id: text().primaryKey().notNull(),
@@ -857,6 +863,7 @@ export const supplierPriceHistory = pgTable("supplier_price_history", {
 	source: text().default('manual'),
 	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
 	createdAt: bigint("created_at", { mode: "number" }).notNull(),
+	tenantId: text("tenant_id").default('default').notNull(),
 }, (table) => [
 	foreignKey({
 			columns: [table.catalogId],
@@ -864,6 +871,7 @@ export const supplierPriceHistory = pgTable("supplier_price_history", {
 			name: "supplier_price_history_catalog_id_fkey"
 		}).onDelete("cascade"),
 	check("supplier_price_history_source_check", sql`source = ANY (ARRAY['manual'::text, 'receipt'::text])`),
+	index("idx_supplier_price_history_tenant").using("btree", table.tenantId.asc().nullsLast().op("text_ops")),
 ]);
 
 export const recipes = pgTable("recipes", {
@@ -1025,9 +1033,12 @@ export const productions = pgTable("productions", {
 ]);
 
 export const autoOrderSettings = pgTable("auto_order_settings", {
-	key: text().primaryKey().notNull(),
+	key: text().notNull(),
 	value: text().default('').notNull(),
-});
+	tenantId: text("tenant_id").default('default').notNull(),
+}, (table) => [
+	primaryKey({ columns: [table.tenantId, table.key], name: "auto_order_settings_pkey"}),
+]);
 
 export const buffetConfig = pgTable("buffet_config", {
 	id: text().default('default').primaryKey().notNull(),
@@ -1106,7 +1117,9 @@ export const productBatches = pgTable("product_batches", {
 	receivedAt: bigint("received_at", { mode: "number" }).notNull(),
 	status: text().default('active').notNull(),
 	active: boolean().default(true),
+	tenantId: text("tenant_id").default('default').notNull(),
 }, (table) => [
+	index("idx_product_batches_tenant").using("btree", table.tenantId.asc().nullsLast().op("text_ops")),
 	index("idx_batches_expiry").using("btree", table.expiryDate.asc().nullsLast().op("text_ops")),
 	index("idx_batches_location").using("btree", table.location.asc().nullsLast().op("text_ops")),
 	index("idx_batches_product").using("btree", table.productId.asc().nullsLast().op("text_ops")),
@@ -1154,8 +1167,10 @@ export const buffetRounds = pgTable("buffet_rounds", {
 	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
 	deliveredAt: bigint("delivered_at", { mode: "number" }),
 	status: text().default('pending').notNull(),
+	tenantId: text("tenant_id").default('default').notNull(),
 }, (table) => [
 	index("idx_buffet_rounds_session").using("btree", table.sessionId.asc().nullsLast().op("text_ops")),
+	index("idx_buffet_rounds_tenant").using("btree", table.tenantId.asc().nullsLast().op("text_ops")),
 	foreignKey({
 			columns: [table.sessionId],
 			foreignColumns: [buffetSessions.id],
@@ -1173,8 +1188,10 @@ export const buffetWaste = pgTable("buffet_waste", {
 	// You can use { mode: "bigint" } if numbers are exceeding js number limitations
 	createdAt: bigint("created_at", { mode: "number" }).notNull(),
 	employeeId: text("employee_id"),
+	tenantId: text("tenant_id").default('default').notNull(),
 }, (table) => [
 	index("idx_buffet_waste_session").using("btree", table.sessionId.asc().nullsLast().op("text_ops")),
+	index("idx_buffet_waste_tenant").using("btree", table.tenantId.asc().nullsLast().op("text_ops")),
 	foreignKey({
 			columns: [table.sessionId],
 			foreignColumns: [buffetSessions.id],
@@ -1328,7 +1345,7 @@ export const productModifiers = pgTable("product_modifiers", {
 			foreignColumns: [modifierGroups.id],
 			name: "product_modifiers_group_id_fkey"
 		}).onDelete("cascade"),
-	primaryKey({ columns: [table.groupId, table.productId], name: "product_modifiers_pkey"}),
+	primaryKey({ columns: [table.tenantId, table.groupId, table.productId], name: "product_modifiers_pkey"}),
 	index("idx_productModifiers_tenant").using("btree", table.tenantId.asc().nullsLast().op("text_ops")),
 ]);
 
