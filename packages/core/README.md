@@ -18,6 +18,7 @@ src/
 │   ├── orders/           # multi-ticket
 │   ├── payments/         # refund, payments, debt, bizum
 │   ├── pricing/          # personal-discount, offers
+│   ├── reports/          # sales-insights
 │   └── tables/           # table, table-operations, floor-layout
 ├── application/          # Casos de uso (capa de aplicación)
 │   ├── AddItemsToOrder/  # add-normal-item, menús y combos, editar modificadores
@@ -91,7 +92,7 @@ Adaptadores concretos (base de datos, APIs externas). Actualmente solo `catalog-
 ```bash
 npm run build       # Compila a dist/ (tsconfig.build.json)
 npm run typecheck   # tsc --noEmit
-npm run test        # Vitest (113 tests, 8 archivos; entre ellos invoice-html.test.ts)
+npm run test        # Vitest (127 casos, 10 archivos en src/__tests__/)
 npm run test:watch  # Vitest watch
 npm run clean       # Elimina dist/
 ```

@@ -12,7 +12,7 @@ Sistema de TPV profesional para restaurantes con POS web, app móvil para camare
 - **Supabase Realtime** (Broadcast) — sincronización en vivo POS/KDS/móvil
 - **Expo SDK 56 / React Native** — app móvil para camareros (`mobile/`)
 - **@tpv/core** — paquete compartido (tipos/dominio de facturación, etc.), dependencia npm
-- **Vitest 4** con jsdom — **529 passed + 1 skipped, 52 archivos**
+- **Vitest 4** con jsdom — **476 casos en 54 archivos** bajo `__tests__/` (sin e2e; la cifra vigente sale de `npm test`)
 - **ESC/POS** — impresión térmica con WebUSB
 - **Stripe Terminal** — pago NFC Tap-to-Pay en móvil
 
@@ -22,15 +22,14 @@ Sistema de TPV profesional para restaurantes con POS web, app móvil para camare
 
 - `app/(taller)/layout.tsx` — shell SPA cliente que posee el estado global (floor, catálogo, ventas, empleados, ofertas, combos, settings de ticket, toast) y orquesta los hooks (`useAppInit`, `useOfflineSync`, `useRealtimeSync`, `useQrPolling`, `useKeyboardShortcuts`, `useLoginRouting`, …). Expone el estado por contexto (`AppProviders` en `modules/core/`).
 - **URL = fuente de verdad** de la vista activa: `viewFromPath(pathname)` en `modules/core/view-routes.ts`; `setView` es `router.push(routeFor(v))`, con alias para rutas standalone (`kds → /cocina-kds`, `waitlist → /lista-espera`).
-- **36 páginas dedicadas por dominio** con code-split real (`/salon`, `/cocina`, `/barra`, `/comandas`, `/informes`, `/gestoria`, `/inventario`, `/pedidos`, …).
+- **35 páginas de dominio** con code-split real (`/salon`, `/cocina`, `/barra`, `/comandas`, `/informes`, `/gestoria`, `/inventario`, `/pedidos`, …), más el catch-all `[...view]`. `app/(taller)/page.tsx` solo redirige a `/salon`.
 - Las vistas de UI viven en `modules/*` (SalonView, CocinaView, KDSView, PedidosView, InformesView, …) y reciben estado/callbacks por contexto o por props.
-- `app/(taller)/page.tsx` solo hace `redirect(routeFor('salon'))`.
 - Vistas agrupadas en sidebar por bloques con códigos de color (`modules/core/nav-config.ts`).
 - Historial del refactor: `docs/REFACTOR_PAGE_JSX.md`.
 
 ### API
 
-- API routes en `app/api/*/route.ts` con Drizzle ORM (`lib/drizzle.ts`).
+- **84** API routes en `app/api/*/route.ts` con Drizzle ORM (`lib/drizzle.ts`).
 - **Proxy** (`proxy.ts`, Next 16 sustituye `middleware.ts`): rate-limit por IP (120 req/min), CORS (origenes en `ALLOWED_ORIGINS`) y **auth no spoofeable** — token JWT (`jose`) o API key verificados **sobrescriben** los headers de identidad fabricados; un anónimo no puede elegir su tenant.
   - **Rutas públicas** (`PUBLIC_PATHS`): el proxy las deja pasar sin identidad; los endpoints públicos de lectura/escritura validan el tenant con `getPublicTenantId()` contra `ALLOWED_PUBLIC_TENANTS` (nunca `getTenantId()` a ciegas).
 - Migraciones con Drizzle Kit (`db/schema.ts` + `db/relations.ts`).
@@ -83,21 +82,24 @@ eventBus.on('order:closed', async ({ sale }) => {
 
 ### Multi-local (Tenants)
 
-- Columna `tenant_id` en **todas** las tablas operacionales (82 tablas en `db/schema.ts`) con índices de tenant.
+- **82 tablas** en `db/schema.ts`. `tenant_id` está en las tablas de negocio, con índices de tenant.
 - PK compuestas `(tenant_id, id)` en tablas core (products, tables, …).
+- Sin `tenant_id`: `_migrations`, `tenants`, y `fiskaly_config`, `floor_plan`, `shift_objectives`, `clockin_corrections`, `supplier_price_history`, `modifier_recipes`, `auto_order_settings`, `product_batches`, `buffet_rounds`, `buffet_waste`.
 - Cabecera `x-tenant-id` en todas las peticiones API; el proxy la reescribe desde claims verificados para sesiones JWT.
 - Selector de local en sidebar (solo admin).
 - **Pago QR / rutas públicas**: el tenant se valida con `getPublicTenantId()` (whitelist `ALLOWED_PUBLIC_TENANTS`, por defecto solo `default`); un anónimo no puede apuntar a un tenant arbitrario.
 
 ## Sidebar — Grupos de Navegación
 
+Definido en `modules/core/nav-config.ts`. Operaciones, Canales, Gestión y Administración son `adminOnly`.
+
 | Grupo | Color | Vistas |
 |-------|-------|--------|
-| **Sala y Cocina** | Azul | Salón, Emparejar, Comandas, Cocina, Cocina KDS |
-| **Operaciones** | Azul | Pedidos, Reservas, Lista Espera |
-| **Canales** | Verde | Buffet Kiosk, Pedidos Online, Reparto |
-| **Gestión** | Naranja | Inventario, Carta, Informes, Equipo, Ofertas, Combos, Menús, Carrusel, Precios |
-| **Administración** | Rojo | Gestoría, Auditoría, Turnos, Reg. Horario, Solicitudes, Pedidos Compra, Producción |
+| **Sala y Cocina** | `#38bdf8` | Salón, Emparejar, Comandas, Cocina, Cocina KDS, Barra, Tickets |
+| **Operaciones** | `#a78bfa` | Pedidos, Fiados, Reservas, Lista Espera |
+| **Canales** | `#34d399` | Buffet Kiosk, Pedidos Online, Reparto |
+| **Gestión** | `#fbbf24` | Inventario, Stock Bajo, Carta, Dashboard, Informes, Equipo, Ofertas, Combos, Menús, Carrusel, Precios |
+| **Administración** | `#c0392b` | Gestoría, Accesos, Pagos, Auditoría, Turnos, Reg. Horario, Solicitudes, Pedidos Compra, Producción |
 
 ## App Móvil (Expo)
 
@@ -116,6 +118,8 @@ npx eas build -p android --profile preview    # APK test
 npx eas build -p android --profile production # Play Store
 npx eas update --branch production --message "cambios"  # solo JS (OTA)
 ```
+
+Tests del móvil: **87 casos en 8 archivos** (`mobile/__tests__/`, `npm test` dentro de `mobile/`).
 
 ## Sincronización en Tiempo Real
 
@@ -193,7 +197,7 @@ npm run build:core     # Compilar @tpv/core (npm --workspace @tpv/core build)
 npm run start          # next start
 npm run lint           # ESLint 9 flat config (0 errors, warnings heredadas)
 npm run lint:any       # node scripts/check-any-baseline.mjs
-npm run test           # Vitest (jsdom) — 529 passed + 1 skipped, 52 archivos
+npm run test           # Vitest (jsdom) — 476 casos definidos, 54 archivos en __tests__/
 npm run test:coverage  # Vitest con cobertura (80/75)
 npm run test:e2e       # Playwright (e2e/login, critical-flow, full-flow)
 npm run type-coverage  # type-coverage --strict (>=99)
@@ -213,7 +217,7 @@ npm run db:pull        # Introspeccionar BD → actualizar schema Drizzle
   - **`drizzle-kit push`** — sincroniza el schema a una BD nueva/dev (no versiona).
   - **`drizzle-kit migrate`** — aplica las migraciones del journal (CLI).
   - **Runtime**: `lib/run-migrations.ts` usa `drizzle-orm/node-postgres/migrator` (lee `_journal.json` + `.sql`) y se expone en `app/api/migrate`.
-- El journal (`db/migrations/meta/_journal.json`) registra las migraciones `0000` → `0008`. Si añades una tabla nueva al schema, genera una migración (`npm run db:generate`) y asegúrate de que quede registrada en el journal — de lo contrario `migrate`/el migrator runtime no la aplicarán.
+- El journal (`db/migrations/meta/_journal.json`) registra las migraciones `0000` → `0010`. Si añades una tabla nueva al schema, genera una migración (`npm run db:generate`) y asegúrate de que quede registrada en el journal — de lo contrario `migrate`/el migrator runtime no la aplicarán.
 
 ## Variables de Entorno
 
@@ -288,11 +292,13 @@ Ver `docs/GUIA_DEMO_HOSTELERO.md`.
 ## Testing
 
 ```bash
-npx vitest run                          # 529 passed + 1 skipped, 52 archivos
-npx vitest run __tests__/integration/   # Tests de integración API (11 archivos, 79 tests)
+npx vitest run                          # 476 casos definidos, 54 archivos en __tests__/
+npx vitest run __tests__/integration/   # Integración API (14 archivos, 88 casos)
 npx vitest run __tests__/constants.test.ts   # Test específico
-npx tsc --noEmit                        # Typecheck completo (0 errores)
+npx tsc --noEmit                        # Typecheck completo
 ```
+
+Conteo de diciembre 2026 a partir de las llamadas `it(` / `test(` del árbol. No hay `it.skip` en esos archivos. Playwright vive aparte (`npm run test:e2e`, 3 specs). `@tpv/core` tiene 127 casos en 10 archivos; el móvil, 87 en 8.
 
 ### Tests de integración
 
@@ -307,7 +313,7 @@ vi.mock('@/lib/drizzle', () => ({
 beforeEach(() => { dbData.clear(); mockRbac.authorized = true; });
 ```
 
-Rutas cubiertas: `api-keys`, `catalog`, `clockin`, `employees`, `fichar`, `kds`, `keep-alive`, `sales`, `session`, `settings`.
+Rutas cubiertas (14 archivos): `api-keys`, `catalog`, `clockin`, `employees`, `employees-lockout`, `fichar-employees`, `kds`, `keep-alive`, `sales`, `sales-refund`, `session`, `settings`, `tickets-deliver`, `waitlist-tenant`.
 
 ## Scroll Gotchas
 
