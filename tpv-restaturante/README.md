@@ -237,6 +237,7 @@ Ver `.env.example`. Claves mínimas:
 | `JWT_SECRET` / `JWT_PRIVATE_KEY` | Sesiones (`jose`; RS256 si hay clave privada) |
 | `NEXT_PUBLIC_SUPABASE_URL` | URL proyecto Supabase |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Clave anónima Supabase |
+| `SUPABASE_JWT_SECRET` | Secreto de firma JWT del proyecto Supabase, para tokens de Realtime |
 | `UPSTASH_REDIS_REST_URL` | (producción) URL REST de Upstash para rate limit compartido |
 | `UPSTASH_REDIS_REST_TOKEN` | (producción) Token REST privado de Upstash |
 | `ALLOWED_ORIGINS` | Origenes CORS permitidos |
@@ -279,6 +280,8 @@ Pasos:
 | `NEXT_PUBLIC_TPV_API_KEY` | igual que `TPV_API_KEY` | Debe coincidir |
 | `ALLOWED_ORIGINS` | `https://tu-dominio.onrender.com` | CORS; sin ella otros orígenes no reciben headers CORS |
 | `ALLOWED_PUBLIC_TENANTS` | `default` (o los que quieras públicos) | Tenants alcanzables por rutas públicas |
+| `SUPABASE_JWT_SECRET` | Secreto JWT del proyecto Supabase | `/api/realtime/token` firma JWT que Realtime debe poder verificar |
+| `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | Credenciales REST de una base Upstash Redis compartida | Sin ellas el rate limit falla cerrado en producción; no usar `REDIS_URL` de protocolo Redis |
 
 3. Configura PostgreSQL y Supabase:
 
@@ -298,7 +301,7 @@ No documentes contraseñas, URLs completas con credenciales, secret keys ni toke
 - `GET /api/health` debe responder `200` con `"database":"ok"`.
 - Si responde `503`, busca en Render Logs `[Health] Database check failed` y usa solo el `name/code` seguro para diagnosticar.
 - El endpoint no registra ni devuelve contraseñas, hosts, URLs, stack traces ni mensajes completos de conexión.
-- Si no se configura Upstash, el servidor usa rate limit en memoria y muestra una advertencia; no es seguro como límite compartido entre varios procesos.
+- En producción, el rate limit falla cerrado si no se configura Upstash. El fallback a memoria solo se activa explícitamente con `RATE_LIMIT_ALLOW_MEMORY_FALLBACK=true` y no comparte contadores entre procesos.
 
 > La configuración de un proyecto Supabase se puede separar de la aplicación. Antes de desplegar, confirma que `DATABASE_URL`, `DATABASE_URL_POOLER`, `NEXT_PUBLIC_SUPABASE_URL` y `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` pertenecen al mismo proyecto.
 
@@ -366,6 +369,7 @@ Puntos clave:
 
 - Las rutas públicas **nunca usan `getTenantId()`** a ciegas: usan `getPublicTenantId()` (whitelist `ALLOWED_PUBLIC_TENANTS`) y rechazan con 401 si el tenant no está autorizado. Esto evita la exfiltración/inyección cross-tenant anónima (tracking delivery, disponibilidad de reservas, webhooks de delivery, pedidos QR, **qr-calls, kds/audit, token de realtime**).
 - El token de Realtime (`/api/realtime/token`) solo se emite para tenants en `ALLOWED_PUBLIC_TENANTS`, y el cliente de Realtime se autentica con ese JWT (<code>c.setAuth</code>) antes de suscribirse a `floor-sync:<tenant>`.
+- El repositorio no contiene políticas RLS de Supabase para esos canales; el allowlist solo limita qué tenant puede solicitar el token, no demuestra qué puede publicar/leer ese JWT. Verifica las policies del proyecto Supabase antes de considerar cerrado el control de acceso Realtime.
 - `requireRole()` devuelve el rol leído **desde la BD** (no confía en `x-employee-role`).
 - Operaciones sobre recursos multi-tenant (p. ej. refunds sobre ventas) filtran por `tenantId` del caller, no solo por el `id` del recurso (evita IDOR cross-tenant).
 - `lib/backup.ts` filtra las tablas tenant-owned por `tenant_id`; `fiskaly_config` es configuración de instalación sin tenant y solo se incluye en el backup de `default`. La tabla `tenants` se limita al tenant solicitado.

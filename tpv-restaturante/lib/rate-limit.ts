@@ -6,35 +6,35 @@ interface RedisClient {
   ttl: (k: string) => Promise<number>;
 }
 
-let redis: RedisClient | null = null;
-
-const redisUrl = process.env.UPSTASH_REDIS_REST_URL;
-const redisToken = process.env.UPSTASH_REDIS_REST_TOKEN;
-const redisDirectUrl = process.env.REDIS_URL;
+let redis: RedisClient | null | undefined;
 const isProduction = process.env.NODE_ENV === 'production';
+const allowProductionMemoryFallback = process.env.RATE_LIMIT_ALLOW_MEMORY_FALLBACK === 'true';
 
-if (redisUrl && redisToken) {
-  try {
-    const r = new Redis({ url: redisUrl, token: redisToken });
-    redis = {
-      incr: (k) => r.incr(k),
-      expire: (k, s) => r.expire(k, s),
-      ttl: (k) => r.ttl(k),
-    };
-  } catch {
+function getRedisClient(): RedisClient | null {
+  if (redis !== undefined) return redis;
+
+  const url = process.env.UPSTASH_REDIS_REST_URL;
+  const token = process.env.UPSTASH_REDIS_REST_TOKEN;
+  if (!url && !token) {
     redis = null;
+    return redis;
   }
-} else if (redisDirectUrl) {
-  try {
-    const r = new Redis({ url: redisDirectUrl, token: redisToken || undefined });
-    redis = {
-      incr: (k) => r.incr(k),
-      expire: (k, s) => r.expire(k, s),
-      ttl: (k) => r.ttl(k),
-    };
-  } catch {
-    redis = null;
+  if (!url || !token) {
+    throw new Error('Configura UPSTASH_REDIS_REST_URL y UPSTASH_REDIS_REST_TOKEN juntos');
   }
+
+  const parsedUrl = new URL(url);
+  if (parsedUrl.protocol !== 'https:') {
+    throw new Error('UPSTASH_REDIS_REST_URL debe usar HTTPS');
+  }
+
+  const r = new Redis({ url, token });
+  redis = {
+    incr: (k) => r.incr(k),
+    expire: (k, s) => r.expire(k, s),
+    ttl: (k) => r.ttl(k),
+  };
+  return redis;
 }
 
 const memStore = new Map<string, { count: number; resetAt: number }>();
@@ -52,8 +52,20 @@ function warnMemFallback(): void {
   if (warnedMemFallback) return;
   warnedMemFallback = true;
   console.warn(
-    '[rate-limit] Upstash Redis no configurado: usando rate limit en memoria. ' +
-    'No es seguro multi-proceso; configura UPSTASH_REDIS_REST_URL y UPSTASH_REDIS_REST_TOKEN.'
+    '[rate-limit] RATE_LIMIT_ALLOW_MEMORY_FALLBACK=true: usando memoria local, no compartida. ' +
+    'No escales este despliegue a varias réplicas sin configurar Upstash Redis.'
+  );
+}
+
+function getSharedStore(): RedisClient | null {
+  const client = getRedisClient();
+  if (client || !isProduction) return client;
+  if (allowProductionMemoryFallback) {
+    warnMemFallback();
+    return null;
+  }
+  throw new Error(
+    'Rate limiting en producción requiere UPSTASH_REDIS_REST_URL y UPSTASH_REDIS_REST_TOKEN'
   );
 }
 
@@ -71,17 +83,18 @@ async function memLimit(key: string, max: number, windowMs: number): Promise<{ a
   return { allowed: true, remaining: max - entry.count, reset: entry.resetAt };
 }
 
-async function redisLimit(key: string, max: number, windowMs: number): Promise<{ allowed: boolean; remaining: number; reset: number }> {
-  if (!redis) {
-    if (isProduction) warnMemFallback();
-    return memLimit(key, max, windowMs);
-  }
+async function redisLimit(
+  client: RedisClient,
+  key: string,
+  max: number,
+  windowMs: number,
+): Promise<{ allowed: boolean; remaining: number; reset: number }> {
   const windowSeconds = Math.ceil(windowMs / 1000);
-  const count = await redis.incr(key);
+  const count = await client.incr(key);
   if (count === 1) {
-    await redis.expire(key, windowSeconds);
+    await client.expire(key, windowSeconds);
   }
-  const ttl = await redis.ttl(key);
+  const ttl = await client.ttl(key);
   const reset = ttl > 0 ? Date.now() + ttl * 1000 : Date.now() + windowMs;
   return {
     allowed: count <= max,
@@ -95,7 +108,8 @@ export async function rateLimit(
   max: number,
   windowMs: number,
 ): Promise<{ allowed: boolean; remaining: number; reset: number }> {
-  return redisLimit(key, max, windowMs);
+  const client = getSharedStore();
+  return client ? redisLimit(client, key, max, windowMs) : memLimit(key, max, windowMs);
 }
 
 export function isE2ETestMode(): boolean {
@@ -107,7 +121,7 @@ export function resetRateLimitsForE2E(): void {
   if (!isE2ETestMode()) {
     throw new Error('Rate-limit reset is only available to the E2E test server');
   }
-  if (redis) {
+  if (getRedisClient()) {
     throw new Error('E2E rate-limit reset requires the in-memory rate-limit store');
   }
   memStore.clear();
@@ -123,8 +137,9 @@ export async function checkRateLimit(
 }
 
 export async function getBlockMillis(key: string): Promise<number> {
-  if (redis) {
-    const ttl = await redis.ttl(key);
+  const client = getSharedStore();
+  if (client) {
+    const ttl = await client.ttl(key);
     return ttl > 0 ? ttl * 1000 : 0;
   }
   const entry = memStore.get(key);
@@ -134,9 +149,10 @@ export async function getBlockMillis(key: string): Promise<number> {
 }
 
 export async function setBlock(key: string, windowMs: number): Promise<void> {
-  if (redis) {
-    await redis.incr(key);
-    await redis.expire(key, Math.ceil(windowMs / 1000));
+  const client = getSharedStore();
+  if (client) {
+    await client.incr(key);
+    await client.expire(key, Math.ceil(windowMs / 1000));
     return;
   }
   memStore.set(key, { count: 1, resetAt: Date.now() + windowMs });
