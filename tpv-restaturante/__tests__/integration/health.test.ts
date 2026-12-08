@@ -23,10 +23,11 @@ describe('GET /api/health', () => {
   });
 
   it('logs only safe error labels and returns a generic database status', async () => {
-    const error = Object.assign(new Error('connection string contains a secret'), {
-      code: 'ECONNREFUSED',
+    const cause = Object.assign(new Error('database credentials are invalid'), {
+      code: '28P01',
       host: 'private-db.example',
     });
+    const error = new Error('Failed query: SELECT 1', { cause });
     const logError = vi.spyOn(console, 'error').mockImplementation(() => {});
     mockExecute.mockRejectedValue(error);
 
@@ -36,13 +37,13 @@ describe('GET /api/health', () => {
 
     expect(response.status).toBe(503);
     expect(responseBody).toContain('"database":"unavailable"');
-    expect(responseBody).not.toContain('secret');
-    expect(responseBody).not.toContain('ECONNREFUSED');
+    expect(responseBody).not.toContain('credentials');
+    expect(responseBody).not.toContain('28P01');
     expect(logError).toHaveBeenCalledWith('[Health] Database check failed', {
       name: 'Error',
-      code: 'ECONNREFUSED',
+      code: '28P01',
     });
     expect(JSON.stringify(logError.mock.calls)).not.toContain('private-db.example');
-    expect(JSON.stringify(logError.mock.calls)).not.toContain('secret');
+    expect(JSON.stringify(logError.mock.calls)).not.toContain('credentials');
   });
 });
